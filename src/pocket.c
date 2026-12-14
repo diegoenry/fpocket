@@ -754,6 +754,7 @@ void set_normalized_descriptors(c_lst_pockets *pockets)
                                 (dcur->mean_loc_hyd_dens - mlhd_m) / (mlhd_M - mlhd_m) ;
                     }
                     if(flex_M - flex_m!=0.0) dcur->flex = (dcur->flex - flex_m) / (flex_M - flex_m) ;
+                    else dcur->flex = 0.0 ; /* all pockets alike: not the raw mean B-factor */
                     if(nas_M - nas_m!=0.0) dcur->nas_norm = (float) (dcur->nb_asph - nas_m) /
                                                                     (float) (nas_M - nas_m) ;
                     if(nas_apolp_M - nas_apolp_m!=0.0){

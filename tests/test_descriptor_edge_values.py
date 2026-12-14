@@ -53,3 +53,19 @@ def test_alpha_spheres_under_1_6_angstrom_give_no_negative_volume(tmp_path):
     negative = [v for v in volumes if v < 0.0]
     assert not negative, "%d of %d pockets have a negative volume, lowest %.3f" % (
         len(negative), len(volumes), min(negative))
+
+
+def test_equal_b_factors_give_a_normalised_flexibility(tmp_path):
+    with open(os.path.join(SAMPLE, "1UYD.pdb")) as src, open(tmp_path / "constb.pdb", "w") as dst:
+        for line in src:
+            if line.startswith(("ATOM", "HETATM")):
+                line = line[:60] + " 30.00" + line[66:]
+            dst.write(line)
+
+    result = fpocket(tmp_path, "constb.pdb")
+
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+    flexibility = info_values(tmp_path, "constb", "Flexibility")
+    assert len(flexibility) > 1
+    # no pocket is more flexible than another one
+    assert flexibility == [0.0] * len(flexibility)
