@@ -92,9 +92,11 @@ int *get_surrounding_atoms_idx(s_vvertice **tvert,int nvert,s_pdb *pdb, int *n_s
         if(strncmp(a->symbol,"H",1)){
             flag=0;
             for(z=0;z<nvert && !flag;z++){
-                //flag=atom_not_in_list(a,sa,*n_sa);
-                flag=in_tab(sa,*n_sa,i);
-                if(!flag && ddist(a->x,a->y,a->z,tvert[z]->x,tvert[z]->y,tvert[z]->z)<(tvert[z]->ray+M_PADDING)*(tvert[z]->ray+M_PADDING)){
+                /* atom i can only be in the list from this very loop: stop
+                   at the first sphere it is close to, without searching the
+                   whole list for it at each sphere */
+                if(ddist(a->x,a->y,a->z,tvert[z]->x,tvert[z]->y,tvert[z]->z)<(tvert[z]->ray+M_PADDING)*(tvert[z]->ray+M_PADDING)){
+                    flag=1;
                     *n_sa=*n_sa+1;
                     if(sa==NULL){
                         sa=(int *)malloc(sizeof(int));
