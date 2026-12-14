@@ -999,7 +999,7 @@ float atom_in_explicit_pocket(s_atm *cura, s_fparams *params)
     {
 
         if (params->xpocket_residue_number[current_residue_index] == cura->res_id &&
-            params->xpocket_chain_code[current_residue_index] == cura->chain[0] &&
+            !strcmp(params->xpocket_chain_code[current_residue_index], cura->chain) &&
             ((params->xpocket_insertion_code[current_residue_index] == cura->pdb_insert) || ((params->xpocket_insertion_code[current_residue_index] == '-' && cura->pdb_insert == ' ') || (params->xpocket_insertion_code[current_residue_index] == '-' && cura->pdb_insert == '\0'))))
         {
             return 1;

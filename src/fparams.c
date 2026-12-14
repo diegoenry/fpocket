@@ -154,7 +154,7 @@ static int parse_custom_pocket(const char *str, s_fparams *par)
         {
             if (n == 0)
                 return -1;
-            par->xpocket_chain_code = (char *)my_malloc(n * sizeof(char));
+            par->xpocket_chain_code = my_malloc(n * sizeof(*par->xpocket_chain_code));
             par->xpocket_insertion_code = (char *)my_malloc(n * sizeof(char));
             par->xpocket_residue_number = (int *)my_malloc(n * sizeof(int));
             n = 0;
@@ -171,7 +171,7 @@ static int parse_custom_pocket(const char *str, s_fparams *par)
             c1 = memchr(cur, ':', end - cur);
             c2 = (c1) ? memchr(c1 + 1, ':', end - (c1 + 1)) : NULL;
             if (!c2 || memchr(c2 + 1, ':', end - (c2 + 1)) || c1 == cur ||
-                c2 - c1 > 2 || c2 + 1 == end)
+                c2 - c1 > 2 || c2 + 1 == end || end - (c2 + 1) > M_MAX_CHAIN_NAME_LENGTH)
             {
                 valid = 0;
                 break;
@@ -187,7 +187,9 @@ static int parse_custom_pocket(const char *str, s_fparams *par)
             {
                 par->xpocket_residue_number[n] = (int)resnumber;
                 par->xpocket_insertion_code[n] = (c2 - c1 == 2) ? c1[1] : '-';
-                par->xpocket_chain_code[n] = c2[1];
+                /* the whole chain name: mmCIF chains have several characters */
+                memcpy(par->xpocket_chain_code[n], c2 + 1, end - (c2 + 1));
+                par->xpocket_chain_code[n][end - (c2 + 1)] = '\0';
             }
             n++;
         }
