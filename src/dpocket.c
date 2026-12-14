@@ -207,17 +207,18 @@ void desc_pocket(char fcomplexe[], const char ligname[], s_dparams *par,
 	lig = pdb_cplx_l->latm_lig ;
 	nal = pdb_cplx_l->natm_lig ;
 
-        /*check if there are multiple ligand mols*/
+        /*check if there are multiple ligand mols, by the whole chain name:
+          count_atm_prop_vert_neigh counts them the same way*/
         int n_lig_molecules=1;
-        char chain_tmp[2];
+        char chain_tmp[sizeof(lig[0]->chain)];
         int resnumber_tmp;
-        strncpy(chain_tmp,lig[0]->chain,2);
+        strcpy(chain_tmp,lig[0]->chain);
         resnumber_tmp = lig[0]->res_id;
         
         for (j = 1 ; j < nal ; j++) {
             if(strcmp(chain_tmp,lig[j]->chain) !=0 || resnumber_tmp!=lig[j]->res_id){
                 n_lig_molecules++;
-                strncpy(chain_tmp,lig[j]->chain,2);
+                strcpy(chain_tmp,lig[j]->chain);
                 resnumber_tmp =lig[j]->res_id;
             }
         }

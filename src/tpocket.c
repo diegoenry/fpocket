@@ -666,16 +666,18 @@ void check_pockets(c_lst_pockets *pockets, s_atm **accpck, int naccpck, s_atm **
 	/* Check the correspondance for each pocket found */
 	ncur = pockets->first ;
 
+        /* number of ligand mols, by the whole chain name:
+           count_atm_prop_vert_neigh counts them the same way */
         int n_lig_molecules=1;
-        char chain_tmp[2];
+        char chain_tmp[sizeof(lig[0]->chain)];
         int resnumber_tmp;
-        strncpy(chain_tmp,lig[0]->chain,2);
+        strcpy(chain_tmp,lig[0]->chain);
         resnumber_tmp = lig[0]->res_id;
         
         for (j = 1 ; j < nalig ; j++) {
-            if(strncmp(chain_tmp,lig[j]->chain,2) !=0 || resnumber_tmp!=lig[j]->res_id){
+            if(strcmp(chain_tmp,lig[j]->chain) !=0 || resnumber_tmp!=lig[j]->res_id){
                 n_lig_molecules++;
-                strncpy(chain_tmp,lig[j]->chain,2);
+                strcpy(chain_tmp,lig[j]->chain);
                 resnumber_tmp =lig[j]->res_id;
             }
         }
