@@ -34,3 +34,18 @@ def test_a_list_goes_on_after_a_file_that_cannot_be_read(tmp_path, unreadable):
     # and the run still says that something went wrong
     assert result.returncode == 1
     assert b"! Structure reading failed!" in result.stderr
+
+
+def test_a_failed_tessellation_is_an_error(tmp_path):
+    """100 atoms in one plane: qhull cannot build a 3D tessellation."""
+    with open(os.path.join(SAMPLE, "1UYD.pdb")) as f:
+        atoms = [line for line in f if line.startswith("ATOM")][:100]
+    flat = [line[:30] + "%8.3f%8.3f%8.3f" % (1.5 * (i % 10), 1.5 * (i // 10), 0.0) + line[54:]
+            for i, line in enumerate(atoms)]
+    (tmp_path / "flat.pdb").write_text("".join(flat))
+
+    result = fpocket(tmp_path, "-f", "flat.pdb")
+
+    assert result.returncode == 1, "exit status %d for a structure qhull cannot handle" % result.returncode
+    assert b"! The Voronoi tessellation failed" in result.stderr
+    assert not os.path.exists(tmp_path / "flat_out")
