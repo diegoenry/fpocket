@@ -49,3 +49,13 @@ def test_a_failed_tessellation_is_an_error(tmp_path):
     assert result.returncode == 1, "exit status %d for a structure qhull cannot handle" % result.returncode
     assert b"! The Voronoi tessellation failed" in result.stderr
     assert not os.path.exists(tmp_path / "flat_out")
+
+
+def test_explicit_ligand_with_explicit_pocket_is_an_error(tmp_path):
+    shutil.copy(os.path.join(SAMPLE, "1UYD.pdb"), tmp_path)
+
+    result = fpocket(tmp_path, "-f", "1UYD.pdb", "-r", "1224:PU8:A", "-P", "138::A.139::A")
+
+    assert result.returncode == 1
+    assert b"explicit ligand (-r)" in result.stderr
+    assert not os.path.exists(tmp_path / "1UYD_out")
