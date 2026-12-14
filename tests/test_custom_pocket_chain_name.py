@@ -58,3 +58,17 @@ def test_the_name_of_the_other_chain_does_not_change_the_pocket(tmp_path):
     write_7z9t(tmp_path, "aaa_bbb.cif", "BBB")
     write_7z9t(tmp_path, "aaa_abb.cif", "ABB")
     assert explicit_pocket(tmp_path, "aaa_abb.cif") == explicit_pocket(tmp_path, "aaa_bbb.cif")
+
+
+def test_a_list_that_matches_no_residue_is_an_error(tmp_path):
+    """The chains of 7z9t are AAA and BBB: there is no chain A. Without
+    this error the run ended with no pocket and exit status 0."""
+    write_7z9t(tmp_path, "aaa_bbb.cif", "BBB")
+    one_letter = ".".join("%d::A" % r for r in SITE)
+
+    result = subprocess.run([FPOCKET, "-f", "aaa_bbb.cif", "-P", one_letter], cwd=str(tmp_path),
+                            capture_output=True, timeout=600)
+
+    assert result.returncode == 1
+    assert b"given with -P" in result.stderr
+    assert not os.path.exists(tmp_path / "aaa_bbb_out")
