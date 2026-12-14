@@ -260,8 +260,12 @@ s_pdb *open_mmcif(char *fpath, const char *ligan, const int keep_lig, int model_
     int k;
     h_in = api->open_file_read(fpath, filetype, &inatoms);
     if(!h_in || inatoms<=0){
+        /* the caller reports it and goes on with its next structure */
         fprintf(stderr, "! Structure reading failed or file is empty!\n");
-        exit( EXIT_FAILURE );
+        if(h_in) api->close_file_read(h_in);
+        fclose(pdb->fpdb);
+        my_free(pdb);
+        return NULL;
     }
     at_in = (molfile_atom_t *)calloc(inatoms, sizeof(molfile_atom_t));
     ts_in.coords = (float *)malloc(3 * inatoms * sizeof(float)); /*allocating space for the coords*/
