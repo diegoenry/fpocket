@@ -37,3 +37,19 @@ def test_zero_monte_carlo_iterations_are_refused(tmp_path):
     assert result.returncode == 1
     assert b"! Invalid value (0)" in result.stderr
     assert not os.path.exists(tmp_path / "1UYD_out")
+
+
+def test_alpha_spheres_under_1_6_angstrom_give_no_negative_volume(tmp_path):
+    """The volume counts each alpha sphere with its radius minus 1.6 A: a
+    smaller sphere has nothing left, it must not count with a negative
+    radius."""
+    shutil.copy(os.path.join(SAMPLE, "1UYD.pdb"), tmp_path)
+
+    result = fpocket(tmp_path, "1UYD.pdb", "-m", "0", "-M", "1.5", "-i", "1")
+
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+    volumes = info_values(tmp_path, "1UYD", "Volume :")
+    assert len(volumes) > 10
+    negative = [v for v in volumes if v < 0.0]
+    assert not negative, "%d of %d pockets have a negative volume, lowest %.3f" % (
+        len(negative), len(volumes), min(negative))

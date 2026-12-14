@@ -1220,6 +1220,7 @@ float get_verts_volume_ptr(s_vvertice **verts, int nvert, int niter, float corre
           xr = 0.0, yr = 0.0, zr = 0.0,
           vbox = 0.0;
     int li, nreps = 100;
+    int first = 1;
     float sum_volume = 0.0;
     s_vvertice *vcur = NULL;
 
@@ -1228,8 +1229,14 @@ float get_verts_volume_ptr(s_vvertice **verts, int nvert, int niter, float corre
     {
         vcur = verts[i];
 
-        if (i == 0)
+        /* Nothing is left of a sphere smaller than the correction: it must
+           not count with the negative radius, whose square is positive */
+        if (vcur->ray + correct <= 0.0)
+            continue;
+
+        if (first)
         {
+            first = 0;
             xmin = vcur->x - (vcur->ray + correct);
             xmax = vcur->x + vcur->ray + correct;
             ymin = vcur->y - (vcur->ray + correct);
@@ -1257,6 +1264,9 @@ float get_verts_volume_ptr(s_vvertice **verts, int nvert, int niter, float corre
         }
     }
 
+    if (first)
+        return 0.0; /* no sphere is larger than the correction */
+
     /* Next calculate the contour box volume */
     vbox = (xmax - xmin) * (ymax - ymin) * (zmax - zmin);
     for (li = 0; li < nreps; li++)
@@ -1277,7 +1287,8 @@ float get_verts_volume_ptr(s_vvertice **verts, int nvert, int niter, float corre
                 ztmp = vcur->z - zr;
 
                 /* Compare r^2 and dist(center, random_point)^2 */
-                if (((correct + vcur->ray) * (vcur->ray + correct)) > (xtmp * xtmp + ytmp * ytmp + ztmp * ztmp))
+                if (vcur->ray + correct > 0.0 &&
+                    ((correct + vcur->ray) * (vcur->ray + correct)) > (xtmp * xtmp + ytmp * ytmp + ztmp * ztmp))
                 {
                     /* The point is inside one of the vertice!! */
                     nb_in++;
