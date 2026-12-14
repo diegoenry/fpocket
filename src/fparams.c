@@ -645,7 +645,7 @@ s_fparams *get_fpocket_args(int nargs, char **args)
             break;
         case M_PAR_MC_ITER:
             //                printf("option -v with value %s", optarg);
-            if (!get_int_arg(optarg, 0, INT_MAX, &(par->nb_mcv_iter)))
+            if (!get_int_arg(optarg, 1, INT_MAX, &(par->nb_mcv_iter))) /* 0 points give a volume of 0/0 */
                 return invalid_fpocket_arg(par, "Invalid value (%s) given for the number of Monte-Carlo iterations (-%c): a positive integer is expected.", optarg, c);
             status++;
             break;
