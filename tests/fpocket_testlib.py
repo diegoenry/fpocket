@@ -5,8 +5,9 @@ fpocket there, with the same relative path (data/sample/<file>) as the
 reference outputs were produced with, so a failed test leaves nothing in the
 source tree. The comparisons are strict: fpocket must exit with status 0,
 every reference file must be produced with the same number of lines, and no
-unexpected file may appear. Lines mentioning the pocket volume are skipped,
-because the volume is a Monte Carlo estimate that changes from run to run.
+unexpected file may appear. The lines holding the Monte Carlo volume of a
+pocket are skipped: it is computed with the random numbers of the C library,
+which differ between platforms.
 """
 import itertools
 import os
@@ -21,6 +22,9 @@ REFERENCE = os.path.join(REPO, "tests", "reference_output")
 
 # Files that fpocket writes but that have no reference copy.
 UNCOMPARED_OUTPUTS = ("_info.json",)
+# Lines holding the Monte Carlo volume (_info.txt, headers of the pocket
+# files). The volume score and the convex hull volume use no random number.
+MONTE_CARLO_VOLUME = ("\tVolume : ", "Real volume (approximation)", "Pocket volume (Monte Carlo)")
 # Visualisation scripts: identical whatever the parameters.
 SCRIPTS = ("_PYMOL.sh", "_VMD.sh", ".tcl", ".pml")
 
@@ -52,20 +56,21 @@ def relative_files(root):
 
 
 def differing_lines(test_file, reference_file):
-    """Number of lines that differ, ignoring volume lines. A missing or extra
-    line counts as a difference, so truncated output is detected."""
+    """Number of lines that differ, ignoring the Monte Carlo volume lines. A
+    missing or extra line counts as a difference, so truncated output is
+    detected."""
     with open(test_file, errors="replace") as f1, open(reference_file, errors="replace") as f2:
         n = 0
         for line1, line2 in itertools.zip_longest(f1, f2):
             if line1 is None or line2 is None:
                 n += 1
-            elif "olume" not in line1 and line1 != line2:
+            elif line1 != line2 and not any(label in line1 for label in MONTE_CARLO_VOLUME):
                 n += 1
         return n
 
 
 def assert_same_as_reference(out_dir, reference_dir):
-    """Every reference file is produced and identical except for volume lines,
+    """Every reference file is produced and identical except for the Monte Carlo volume lines,
     and fpocket wrote no file that has no reference."""
     assert os.path.isdir(out_dir), "no output directory " + out_dir
     expected = relative_files(reference_dir)
