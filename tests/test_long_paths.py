@@ -3,7 +3,10 @@ characters: it stopped before its results were complete when the path of the
 input file had about 240 characters in the mmCIF write mode, or about 340 in
 the PDB one. It kept the path itself in 500 characters, although it accepts
 1999. And it copied the values of -f and -y before any check of their
-length."""
+length.
+
+dpocket, tpocket and mdpocket read their list files 209 characters at a
+time: a longer row was taken for two rows, and its end for another file."""
 import os
 import shutil
 import subprocess
@@ -12,7 +15,11 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPOCKET = os.path.join(REPO, "bin", "fpocket")
+DPOCKET = os.path.join(REPO, "bin", "dpocket")
+TPOCKET = os.path.join(REPO, "bin", "tpocket")
+MDPOCKET = os.path.join(REPO, "bin", "mdpocket")
 SAMPLE = os.path.join(REPO, "data", "sample")
+SNAPSHOT = os.path.join(SAMPLE, "mdpocket", "2yex.pdb")
 
 
 def long_directory(tmp_path, name, path_length):
@@ -117,3 +124,104 @@ def test_file_name_too_long_for_fpocket_is_refused(tmp_path, option, message):
         assert result.returncode == 1, (length, result.returncode, stderr[-2000:])
         assert stderr.count(message) == refused, (length, stderr[-2000:])
         assert not (refused and (tmp_path / "1UYD_out").exists())
+
+
+def run_on_list(directory, program, option, rows, *args):
+    """Run dpocket, tpocket or mdpocket in directory, on a list file of the
+    given rows."""
+    with open(os.path.join(str(directory), "list.txt"), "w") as f:
+        f.write("".join("\t".join(row) + "\n" for row in rows))
+    result = subprocess.run([program, option, "list.txt", *args], cwd=str(directory),
+                            capture_output=True, timeout=600)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-2000:]
+    return result
+
+
+def table(path):
+    """The rows of an output table of dpocket or tpocket, without its header."""
+    assert path.exists(), "%s was not written" % path.name
+    return [line.split() for line in path.read_text().splitlines()[1:]]
+
+
+def copy_in(directory, sample=os.path.join(SAMPLE, "1UYD.pdb"), name=None):
+    """The path of a copy of a sample structure in directory."""
+    return shutil.copy(sample, os.path.join(str(directory), name or os.path.basename(sample)))
+
+
+def short_and_long(tmp_path, sample):
+    """Twice (path of a copy of the sample, new directory to run in): for a
+    short path, then for one of 600 characters. That is also more than what
+    fpocket itself accepted, which dpocket needs to write the fpocket results
+    next to the structure."""
+    name = os.path.basename(sample)
+    for run, directory in [("run_short", short_directory(tmp_path)),
+                           ("run_long", long_directory(tmp_path, name, 600))]:
+        (tmp_path / run).mkdir()
+        yield copy_in(directory, sample), tmp_path / run
+
+
+def test_dpocket_reads_a_row_of_600_characters(tmp_path):
+    tables = []
+    for structure, run in short_and_long(tmp_path, os.path.join(SAMPLE, "1UYD.pdb")):
+        run_on_list(run, DPOCKET, "-f", [(structure, "PU8")])
+        assert [row[:2] for row in table(run / "dpout_explicitp.txt")] == [[structure, "PU8"]]
+        assert os.path.isfile(os.path.join(os.path.dirname(structure), "1UYD_out", "1UYD_info.txt"))
+        # the descriptors of the pockets, without the name of the file
+        tables.append([[row[1:] for row in table(run / f)] for f in
+                       ("dpout_explicitp.txt", "dpout_fpocketp.txt", "dpout_fpocketnp.txt")])
+    assert tables[1] == tables[0]
+
+
+def test_tpocket_reads_a_row_of_two_paths_of_600_characters(tmp_path):
+    tables = []
+    for structure, run in short_and_long(tmp_path, os.path.join(SAMPLE, "1UYD.pdb")):
+        result = run_on_list(run, TPOCKET, "-L", [(structure, structure, "PU8")])
+        assert b"bad format" not in result.stderr
+        tables.append(table(run / "stats_p.txt"))
+        # one set, in which fpocket found pockets
+        assert len(tables[-1]) == 1 and int(tables[-1][0][3]) > 0
+    assert tables[1] == tables[0]
+
+
+def test_mdpocket_reads_a_row_of_600_characters(tmp_path):
+    outputs = []
+    for snapshot, run in short_and_long(tmp_path, SNAPSHOT):
+        # --output_all_snapshots: one more file, named after the snapshot
+        result = run_on_list(run, MDPOCKET, "--pdb_list", [(snapshot,)], "--output_all_snapshots")
+        assert b"Identified 1 snapshots to analyze" in result.stdout
+        assert b"doesn't exists" not in result.stdout
+        outputs.append({f: (run / f).read_bytes() for f in os.listdir(run)
+                        if f.startswith("mdpout_") or f == "2yex_out.pdb"})
+        assert "2yex_out.pdb" in outputs[-1] and "mdpout_freq_grid.dx" in outputs[-1]
+    assert outputs[1] == outputs[0]
+
+
+# A row that cannot be taken: a file name of 2000 characters or more (rows of
+# 2520 and 2529 characters), or a row that does not fit in the buffer of the
+# reader (the others; the buffer of mdpocket has 2000 characters). It ends,
+# after a multiple of 209 characters, with what a valid row is made of: read
+# 209 characters at a time, its end was taken for a row and 1UYD.pdb was
+# analysed.
+@pytest.mark.parametrize("program, option, end_of_row, valid_row, row_length", [
+    (DPOCKET, "-f", ("1UYD.pdb", "PU8"), ("other.pdb", "PU8"), 2520),
+    (DPOCKET, "-f", ("1UYD.pdb", "PU8"), ("other.pdb", "PU8"), 5028),
+    (TPOCKET, "-L", ("1UYD.pdb", "1UYD.pdb", "PU8"), ("other.pdb", "other.pdb", "PU8"), 2529),
+    (TPOCKET, "-L", ("1UYD.pdb", "1UYD.pdb", "PU8"), ("other.pdb", "other.pdb", "PU8"), 5037),
+    (MDPOCKET, "--pdb_list", ("1UYD.pdb",), ("other.pdb",), 2098),
+], ids=["dpocket-2520", "dpocket-5028", "tpocket-2529", "tpocket-5037", "mdpocket-2098"])
+def test_row_too_long_is_skipped_whole(tmp_path, program, option, end_of_row, valid_row, row_length):
+    end = "\t".join(end_of_row)
+    assert (row_length - len(end)) % 209 == 0
+    copy_in(tmp_path)
+    copy_in(tmp_path, name="other.pdb")
+    result = run_on_list(tmp_path, program, option,
+                         [("x" * (row_length - len(end)) + end,), valid_row])
+    if program == DPOCKET:
+        assert [row[0] for row in table(tmp_path / "dpout_explicitp.txt")] == ["other.pdb"]
+    elif program == TPOCKET:
+        assert [row[1] for row in table(tmp_path / "stats_p.txt")] == ["other.pdb"]
+    else:
+        assert b"Identified 1 snapshots to analyze" in result.stdout
+        assert b"1UYD.pdb" not in result.stdout and b" - other.pdb:" in result.stdout
+    # reported once
+    assert result.stderr.count(b"! Skipping") == 1 and b"longer than" in result.stderr

@@ -245,16 +245,25 @@ int add_list_data(char *str_list_file, s_tparams *par)
 		status ; //n
 
 	char buf[M_MAX_PDB_NAME_LEN*2 + 6],
-		 apobuf[M_MAX_PDB_NAME_LEN],
-		 complexbuf[M_MAX_PDB_NAME_LEN],
+		 apobuf[sizeof(buf)], /* a row may be one word */
+		 complexbuf[sizeof(buf)],
 		 ligbuf[6];
 
 	/* Loading data. */
 	f = fopen(str_list_file, "r") ;
 	if(f) {
-		while(fgets(buf, 210, f)) {
+		while(fgets_whole_line(buf, sizeof(buf), f)) {
 			//n = par->nfiles ;
+			if(! buf[0]) {
+				fprintf(stderr, "! Skipping a row longer than %d characters.\n", (int) sizeof(buf) - 1) ;
+				continue ;
+			}
 			status = sscanf(buf, "%s\t%s\t%5s", apobuf, complexbuf, ligbuf) ;
+			if(status == 3 && (strlen(apobuf) >= M_MAX_PDB_NAME_LEN || strlen(complexbuf) >= M_MAX_PDB_NAME_LEN)) {
+				/* the names are copied in buffers of this length (fparams, s_pdb) */
+				fprintf(stderr, "! Skipping '%s': a file name is longer than %d characters.\n", complexbuf, M_MAX_PDB_NAME_LEN - 1) ;
+				continue ;
+			}
 			if(status == 3 && strlen(ligbuf) > 4) {
 				fprintf(stderr, "! Skipping '%s': the ligand code is longer than 4 characters.\n", complexbuf) ;
 				continue ;

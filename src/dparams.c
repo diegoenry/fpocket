@@ -241,7 +241,7 @@ int add_list_complexes(char *str_list_file, s_dparams *par) {
             status;
 
     char buf[M_MAX_PDB_NAME_LEN * 2 + 6],
-            complexbuf[M_MAX_PDB_NAME_LEN],
+            complexbuf[sizeof (buf)], /* a row may be one word */
             ligbuf[6];
 
     /* Loading data. */
@@ -250,14 +250,20 @@ int add_list_complexes(char *str_list_file, s_dparams *par) {
             printf(str_list_file);
      */
     if (f) {
-        while (fgets(buf, 210, f)) {
+        while (fgets_whole_line(buf, sizeof (buf), f)) {
             /*
                                     printf("B: %s\n" , buf);
              */
             //			n = par->nfiles ;
             status = sscanf(buf, "%s\t%5s", complexbuf, ligbuf);
 
-            if (status == 2 && strlen(ligbuf) > 4) {
+            if (!buf[0]) {
+                fprintf(stderr, "! Skipping a row longer than %d characters.\n", (int) sizeof (buf) - 1);
+            } else if (status == 2 && strlen(complexbuf) >= M_MAX_PDB_NAME_LEN) {
+                /* the name is copied in buffers of this length (fparams, s_pdb) */
+                fprintf(stderr, "! Skipping '%s': the file name is longer than %d characters.\n",
+                        complexbuf, M_MAX_PDB_NAME_LEN - 1);
+            } else if (status == 2 && strlen(ligbuf) > 4) {
                 fprintf(stderr, "! Skipping '%s': the ligand code is longer than 4 characters.\n",
                         complexbuf);
             } else if (status < 2) {

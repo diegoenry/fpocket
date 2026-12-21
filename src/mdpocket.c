@@ -93,8 +93,8 @@ void mdpocket_detect(s_mdparams *par) {
     s_pdb *topology_pdb = NULL; /*handle for the current snapshot structure*/
     par->fpar->flag_do_asa_and_volume_calculations = 0; /*don't do ASA and volume calculations here as they are expensive and we don't need the results here*/
     FILE *cf; /*file handle for current bfact coloured file to write*/
-    char cf_name[350] = "";
-    char pdb_code[350] = "";
+    char cf_name[M_MAX_PDB_NAME_LEN + 10] = ""; /* a snapshot name and "_out.pdb" */
+    char pdb_code[M_MAX_PDB_NAME_LEN] = "";
 
 
     if (!strncmp(par->traj_format, "net", 3)) {
