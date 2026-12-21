@@ -1,7 +1,8 @@
 """fpocket built the names of its output files in buffers of 250 and 350
 characters: it stopped before its results were complete when the path of the
 input file had about 240 characters in the mmCIF write mode, or about 340 in
-the PDB one."""
+the PDB one. It kept the path itself in 500 characters, although it accepts
+1999."""
 import os
 import shutil
 import subprocess
@@ -78,6 +79,15 @@ def test_path_of_450_characters_gives_the_results_of_a_short_path(tmp_path, samp
     expected = fpocket(short_directory(tmp_path), sample, *args)
     assert written in expected[1]
     run = fpocket(long_directory(tmp_path, sample, 450), sample, *args)
+    assert_same_results(run, expected)
+
+
+# The structure being read kept the path of its file in 500 characters
+# (s_pdb in rpdb.h), in the PDB reader and in the mmCIF one.
+@pytest.mark.parametrize("sample", ["1UYD.pdb", "1UYD.cif"])
+def test_path_of_700_characters_gives_the_results_of_a_short_path(tmp_path, sample):
+    expected = fpocket(short_directory(tmp_path), sample)
+    run = fpocket(long_directory(tmp_path, sample, 700), sample)
     assert_same_results(run, expected)
 
 
