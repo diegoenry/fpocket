@@ -799,13 +799,14 @@ s_pocket* extract_wanted_vertices(c_lst_pockets *pockets, s_pdb *pdb) {
             by this function.
 
    ## RETURN:
-        int * : List of atom ids
+        int * : List of the positions of these atoms in prot->latoms_p (PDB
+            serial numbers are not unique)
 
  */
 int *get_wanted_atom_ids(s_pdb *prot, s_pdb *pocket, int *n) {
     int *ids = (int *) my_malloc(sizeof (int));
     int v, a;
-    *n = 1;
+    *n = 0;
     s_atm *cura = NULL;
     s_atm *curv = NULL;
     int flag = 0;
@@ -816,10 +817,9 @@ int *get_wanted_atom_ids(s_pdb *prot, s_pdb *pocket, int *n) {
         while (flag == 0 && v < pocket->natoms) {
             curv = pocket->latoms_p[v];
             if (dist(cura->x, cura->y, cura->z, curv->x, curv->y, curv->z) <= M_MDP_WP_ATOM_DIST) {
-                ids[*n - 1] = cura->id;
+                ids[*n] = a;
                 *n = *n + 1;
-                ids = (int *) my_realloc(ids, sizeof (int) *(*n));
-                ids[*n - 1]=-1;
+                ids = (int *) my_realloc(ids, sizeof (int) *(*n + 1)); /*room for the next one*/
                 flag = 1;
             }
             v++;

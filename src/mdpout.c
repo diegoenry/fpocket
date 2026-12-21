@@ -127,7 +127,8 @@ void write_md_grid(s_mdgrid *g, FILE *f, FILE *fiso,s_mdparams *par,float isoval
 
    ## PARAMETRES:
 	@ FILE *f : output file handle
-        @ int *ids : list of atom identifiers
+        @ int *ids : positions of the pocket atoms in the atom list of the
+                     first snapshot (see get_wanted_atom_ids)
         @ s_pdb *prot : the protein handle
         @ int nids : number of ids in ids list
         @ int sn : number of snapshots
@@ -138,23 +139,15 @@ void write_md_grid(s_mdgrid *g, FILE *f, FILE *fiso,s_mdparams *par,float isoval
 */
 void write_md_pocket_atoms(FILE *f,int *ids,s_pdb *prot, int nids, int sn){
     s_atm *cura;
-    int i,j,flag;
-    i=0;
-    j=0;
+    int i;
     fprintf(f,"MODEL        %d\n",sn);
     for(i=0;i<nids;i++){
-        flag=0;
-        while(flag==0 && j<prot->natoms){
-            cura=prot->latoms_p[j];
-            if(cura->id==ids[i]){
-                flag=1;
-                
-                write_pdb_atom_line(f, "ATOM", cura->id, cura->name,
+        if(ids[i]<prot->natoms){ /*a later snapshot may hold fewer atoms*/
+            cura=prot->latoms_p[ids[i]];
+            write_pdb_atom_line(f, "ATOM", cura->id, cura->name,
 						 cura->pdb_aloc, cura->res_name, cura->chain,
 						 cura->res_id, cura->pdb_insert, cura->x, cura->y, cura->z, cura->occupancy,
 						 cura->bfactor,	cura->abpa,cura->symbol, cura->charge,cura->abpa_sourrounding_prob);
-            }
-            j++;
         }
     }
     fprintf(f,"ENDMDL\n");
