@@ -152,6 +152,16 @@ void mdpocket_detect(s_mdparams *par) {
                     //printf("\navant %d\n",get_number_of_objects_in_memory());
 
                     pockets = mdprocess_pdb(cpdb, par, i + 1); /*perform pocket detection*/
+                    if (!cpdb) {
+                        /*rpdb_open and mdprocess_pdb have said so: the snapshot is skipped and not
+                          counted. The first one is needed, the densities are written on its atoms*/
+                        m_flag_error();
+                        if (i == 0) {
+                            fprintf(stderr, "! mdpocket cannot go on without the first snapshot.\n");
+                            M_MDP_DETECT_CLOSE
+                            return;
+                        }
+                    } else n_snapshots++;
                     if (pockets) {
                         if (!freqgrid) { /*first snapshot with pockets*/
                             freqgrid = init_md_grid(pockets, par); /*initialize the md grid, memory allocation*/
@@ -177,7 +187,6 @@ void mdpocket_detect(s_mdparams *par) {
                     if (DEBUG)print_number_of_objects_in_memory();
 
                 }
-                n_snapshots = par->nfiles;
             } else { /*trajectory format*/
                 //                print_number_of_objects_in_memory();
 
@@ -185,6 +194,11 @@ void mdpocket_detect(s_mdparams *par) {
                 //                                topology_pdb=rpdb_open(par->fpar->pdb_path, NULL, M_DONT_KEEP_LIG);
                 /*same ligand flag as in rpdb_read below: the trajectory holds every atom*/
                 topology_pdb = rpdb_open(par->fpar->pdb_path, NULL, M_KEEP_LIG, 0, par->fpar);
+                if (!topology_pdb) { /*rpdb_open has said why*/
+                    m_flag_error();
+                    M_MDP_DETECT_CLOSE
+                    return;
+                }
                 //                fprintf(stdout, "topology pdb : %p\n", topology_pdb);
                 //                fflush(stdout);
 
@@ -313,18 +327,24 @@ void mdpocket_detect(s_mdparams *par) {
             if (par->nfiles) {
                 cpdb = open_pdb_file(par->fsnapshot[0],par); /*open again the first snapshot*/
             } else cpdb = open_pdb_file(par->fpar->pdb_path,par); /*open again the first snapshot*/
+            if (!cpdb) { /*rpdb_open has said why*/
+                m_flag_error();
+                M_MDP_DETECT_CLOSE
+                return;
+            }
             rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
             project_grid_on_atoms(densgrid, cpdb);
             write_first_bfactor_density(fout5, cpdb);
             free_pdb_atoms(cpdb);
             if (par->bfact_on_all) {
                 for (i = 0; i < par->nfiles; i++) {
+                    cpdb = open_pdb_file(par->fsnapshot[i],par);
+                    if (!cpdb) continue; /*skipped above too*/
                     strcpy(pdb_code, par->fsnapshot[i]);
                     remove_ext(pdb_code);
                     remove_path(pdb_code);
                     sprintf(cf_name, "%s_out.pdb", pdb_code);
                     cf = fopen(cf_name, "w");
-                    cpdb = open_pdb_file(par->fsnapshot[i],par);
                     rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
                     project_grid_on_atoms(densgrid, cpdb);
                     write_first_bfactor_density(cf, cpdb);
@@ -458,9 +478,18 @@ void mdpocket_characterize(s_mdparams *par) {
                 fprintf(stdout, "<mdpocket>s %d/%d - %s:",
                         i + 1, par->nfiles, par->fsnapshot[i]);
                 fflush(stdout);
-                fprintf(fout[0], "MODEL        %d\n", i);
                 cpdb = open_pdb_file(par->fsnapshot[i],par); /*open the snapshot pdb handle*/
                 pockets = mdprocess_pdb(cpdb, par, i + 1); /*perform pocket detection on the current snapshot*/
+                if (!cpdb) {
+                    /*rpdb_open and mdprocess_pdb have said so: the snapshot is skipped.
+                      The first one is needed, the atoms of the pocket are taken from it*/
+                    m_flag_error();
+                    if (i > 0) continue;
+                    fprintf(stderr, "! mdpocket cannot go on without the first snapshot.\n");
+                    M_MDP_CHARACT_CLOSE
+                    return;
+                }
+                fprintf(fout[0], "MODEL        %d\n", i);
 
                 if (i == 0)wanted_atom_ids = get_wanted_atom_ids(cpdb, wantedpocket, &nwanted_atom_ids);
                 write_md_pocket_atoms(fout[1], wanted_atom_ids, cpdb, nwanted_atom_ids, i);
@@ -514,6 +543,11 @@ void mdpocket_characterize(s_mdparams *par) {
         } else {
 
             topology_pdb = rpdb_open(par->fpar->pdb_path, NULL, M_KEEP_LIG, 0, params); /*open the snapshot, same ligand flag as in rpdb_read*/
+            if (!topology_pdb) { /*rpdb_open has said why*/
+                m_flag_error();
+                M_MDP_CHARACT_CLOSE
+                return;
+            }
             rpdb_read(topology_pdb, NULL, M_KEEP_LIG, 0,params);
 
 
