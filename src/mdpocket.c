@@ -342,7 +342,7 @@ void mdpocket_detect(s_mdparams *par) {
                 M_MDP_DETECT_CLOSE
                 return;
             }
-            rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
+            read_file_format(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
             project_grid_on_atoms(densgrid, cpdb);
             write_first_bfactor_density(fout5, cpdb);
             free_pdb_atoms(cpdb);
@@ -355,7 +355,7 @@ void mdpocket_detect(s_mdparams *par) {
                     remove_path(pdb_code);
                     sprintf(cf_name, "%s_out.pdb", pdb_code);
                     cf = fopen(cf_name, "w");
-                    rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
+                    read_file_format(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
                     project_grid_on_atoms(densgrid, cpdb);
                     if (cf) {
                         write_first_bfactor_density(cf, cpdb);
@@ -902,6 +902,8 @@ int *get_wanted_atom_ids(s_pdb *prot, s_pdb *pocket, int *n) {
 
    ## SPECIFICATION:
         Return a pdb structure containing an opened, yet not read pdb file
+        (or mmCIF file: the reader is the one of the file extension, the
+        structure is then read with read_file_format)
 
    ## PARAMETRES:
         @ char *pdbname : Name of the pdb file to open
@@ -921,7 +923,7 @@ s_pdb *open_pdb_file(char *pdbname,s_mdparams *mdparams) {
     }
 
     /* Try to open it */
-    s_pdb *pdb = rpdb_open(pdbname, NULL, M_DONT_KEEP_LIG, 0,params);
+    s_pdb *pdb = open_file_format(pdbname, NULL, M_DONT_KEEP_LIG, 0,params);
     if (pdb) return (pdb);
     return NULL;
 }
@@ -952,7 +954,7 @@ c_lst_pockets* mdprocess_pdb(s_pdb *pdb, s_mdparams *mdparams, int snnumber) {
     if (pdb) {
         /* Actual reading of pdb data and then calculation */
 
-        if (mdparams->flag_MD == 0) rpdb_read(pdb, NULL, M_DONT_KEEP_LIG, 0,params);
+        if (mdparams->flag_MD == 0) read_file_format(pdb, NULL, M_DONT_KEEP_LIG, 0,params);
 
         params->fpocket_running = 0;
         pockets = search_pocket(pdb, params, pdb); /*run fpocket*/
