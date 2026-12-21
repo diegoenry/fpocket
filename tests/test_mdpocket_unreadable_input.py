@@ -4,6 +4,7 @@ import os
 import shutil
 import struct
 import subprocess
+import threading
 
 import pytest
 
@@ -172,3 +173,35 @@ def test_output_file_that_cannot_be_opened_is_an_error(tmp_path, args, name):
     result, stderr = run_mdpocket(tmp_path, "--pdb_list", "list.txt", *args)
     assert_clean_failure(result, stderr, "! Output file '%s' could not be opened" % name)
     assert stderr.count("could not be opened") == 1
+
+
+# Energy grids (-x) without a topology
+
+STDERR_LIMIT = 1 << 20
+
+
+def test_energy_grids_are_not_calculated_without_a_topology(tmp_path):
+    """The energies need the atom parameters of --topology_file. Without it
+    mdpocket wrote "no well depth parameter found" for each atom at each grid
+    point, gigabytes of it. At most STDERR_LIMIT bytes are read here."""
+    write_inputs(tmp_path)
+    process = subprocess.Popen([MDPOCKET, *TRAJECTORY, *SELECTED, "-x"], cwd=str(tmp_path),
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    timer = threading.Timer(300, process.kill)
+    timer.start()
+    try:
+        stderr = process.stderr.read(STDERR_LIMIT)
+        if len(stderr) == STDERR_LIMIT:
+            process.kill()
+        returncode = process.wait()
+    finally:
+        timer.cancel()
+        process.stderr.close()
+    stderr = stderr.decode(errors="replace")
+    flooded = "no well depth parameter found" in stderr
+    assert not flooded, "%d bytes read on stderr, starting with: %s" % (len(stderr), stderr[:200])
+    assert "the energy grids (-x) are not calculated" in stderr
+    assert returncode == 0, stderr[-2000:]
+    # As in fpocket, the rest of the run is not affected.
+    assert len((tmp_path / "mdpout_descriptors.txt").read_text().splitlines()) == 1 + N_FRAMES
+    assert not (tmp_path / "mdpout_vdw_grid.dx").exists()

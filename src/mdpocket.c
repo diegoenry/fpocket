@@ -572,6 +572,10 @@ void mdpocket_characterize(s_mdparams *par) {
 
             if (par->fpar->topology_path[0] != 0) {
                 read_topology(par->fpar->topology_path, topology_pdb);
+            } else if (par->fpar->flag_do_grid_calculations) {
+                /*as in fpocket: the energies need the atom parameters of a topology*/
+                fprintf(stderr, "! No topology file given: the energy grids (-x) are not calculated.\n");
+                par->fpar->flag_do_grid_calculations = 0;
             }
 
             //print_number_of_objects_in_memory();
