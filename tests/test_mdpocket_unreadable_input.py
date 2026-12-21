@@ -126,3 +126,28 @@ def test_unreadable_later_snapshot_is_skipped_by_the_characterization(tmp_path):
     assert all(int(row[table[0].index("nb_AS")]) > 0 for row in table[1:])
     assert models(tmp_path / "mdpout_mdpocket.pdb") == [["MODEL", "0"], ["ENDMDL"], ["MODEL", "2"], ["ENDMDL"]]
     assert models(tmp_path / "mdpout_mdpocket_atoms.pdb") == [["MODEL", "0"], ["ENDMDL"], ["MODEL", "2"], ["ENDMDL"]]
+
+
+# A trajectory that cannot be read
+
+@pytest.mark.parametrize("args", [[], SELECTED, SELECTED + ["-x"]])
+def test_trajectory_without_a_readable_frame_is_an_error(tmp_path, args):
+    """An Amber crd file has no atom count: here it holds the coordinates of
+    half of the atoms only, which is not even one frame."""
+    xyz = write_inputs(tmp_path)
+    values = [c for atom in xyz[:len(xyz) // 2] for c in atom]
+    with open(tmp_path / "short.crd", "w") as f:
+        f.write("crafted\n")
+        for i in range(0, len(values), 10):
+            f.write("".join("%8.3f" % v for v in values[i:i + 10]) + "\n")
+    result, stderr = run_mdpocket(tmp_path, "--trajectory_file", "short.crd", "--trajectory_format", "crd",
+                                  "-f", "top.pdb", *args)
+    assert_clean_failure(result, stderr, "! No frame could be read from the trajectory file 'short.crd'")
+
+
+@pytest.mark.parametrize("characterize", [False, True])
+def test_trajectory_that_cannot_be_opened_is_an_error(tmp_path, characterize):
+    write_inputs(tmp_path)
+    result, stderr = run_mdpocket(tmp_path, "--trajectory_file", "nonexistent.dcd", "--trajectory_format", "dcd",
+                                  "-f", "top.pdb", *(SELECTED if characterize else []))
+    assert_clean_failure(result, stderr, "could not open file 'nonexistent.dcd'")

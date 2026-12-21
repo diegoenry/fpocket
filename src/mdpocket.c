@@ -234,6 +234,7 @@ void mdpocket_detect(s_mdparams *par) {
 
                 if (!h_in) {
                     fprintf(stderr, "Error: could not open file '%s' for reading.\n", par->f_traj);
+                    m_flag_error();
                     M_MDP_DETECT_CLOSE
                     return;
                 }
@@ -257,8 +258,11 @@ void mdpocket_detect(s_mdparams *par) {
                 rc = api->read_next_timestep(h_in, inatoms, &ts_in);
                 //print_number_of_objects_in_memory();                                
                 if (rc == -1) {
-
+                    fprintf(stderr, "! No frame could be read from the trajectory file '%s'.\n", par->f_traj);
+                    m_flag_error();
                     api->close_file_read(h_in);
+                    M_MDP_DETECT_CLOSE
+                    return;
                 }
                 k = 0;
                 s_atm *cur_atom;
@@ -581,6 +585,7 @@ void mdpocket_characterize(s_mdparams *par) {
 
             if (!h_in) {
                 fprintf(stderr, "Error: could not open file '%s' for reading.\n", par->f_traj);
+                m_flag_error();
                 M_MDP_CHARACT_CLOSE
                 return;
             }
@@ -604,8 +609,11 @@ void mdpocket_characterize(s_mdparams *par) {
             rc = api->read_next_timestep(h_in, inatoms, &ts_in);
             //print_number_of_objects_in_memory();                                
             if (rc == -1) {
-
+                fprintf(stderr, "! No frame could be read from the trajectory file '%s'.\n", par->f_traj);
+                m_flag_error();
                 api->close_file_read(h_in);
+                M_MDP_CHARACT_CLOSE
+                return;
             }
             k = 0;
             s_atm *cur_atom;
