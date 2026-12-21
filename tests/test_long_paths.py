@@ -1,9 +1,9 @@
 """fpocket built the names of its output files in buffers of 250 and 350
 characters: it stopped before its results were complete when the path of the
 input file had about 240 characters in the mmCIF write mode, or about 340 in
-the PDB one. It kept the path itself in 500 characters, although it accepts
-1999. And it copied the values of -f and -y before any check of their
-length.
+the PDB one (also for the energy grids of -x). It kept the path itself in 500
+characters, although it accepts 1999. And it copied the values of -f and -y
+before any check of their length.
 
 dpocket, tpocket and mdpocket read their list files 209 characters at a
 time: a longer row was taken for two rows, and its end for another file."""
@@ -12,6 +12,8 @@ import shutil
 import subprocess
 
 import pytest
+
+from test_issue_229 import write_prmtop
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPOCKET = os.path.join(REPO, "bin", "fpocket")
@@ -88,6 +90,22 @@ def test_path_of_450_characters_gives_the_results_of_a_short_path(tmp_path, samp
     assert written in expected[1]
     run = fpocket(long_directory(tmp_path, sample, 450), sample, *args)
     assert_same_results(run, expected)
+
+
+def test_energy_grids_of_a_path_of_450_characters_are_those_of_a_short_path(tmp_path):
+    """-x built the names of the grid files in buffers of 350 characters."""
+    with open(os.path.join(SAMPLE, "1UYD.pdb")) as f:
+        natoms = sum(1 for line in f if line.startswith(("ATOM", "HETATM")))
+    grids = []
+    for directory in (short_directory(tmp_path), long_directory(tmp_path, "1UYD.pdb", 450)):
+        topology = os.path.join(directory, "top.prmtop")
+        write_prmtop(topology, natoms)
+        # -i 80: the two largest pockets only, the grids are slow to compute
+        _, files = fpocket(directory, "1UYD.pdb", "-x", "-y", topology, "-i", "80")
+        grids.append({f: files[f] for f in files if f.endswith(".dx")})
+    assert os.path.join("pockets", "pocket_1_elec.dx") in grids[0]
+    assert os.path.join("pockets", "pocket_1_vdw.dx") in grids[0]
+    assert grids[1] == grids[0]
 
 
 # The structure being read kept the path of its file in 500 characters
