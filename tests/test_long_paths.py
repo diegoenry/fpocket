@@ -2,7 +2,8 @@
 characters: it stopped before its results were complete when the path of the
 input file had about 240 characters in the mmCIF write mode, or about 340 in
 the PDB one. It kept the path itself in 500 characters, although it accepts
-1999."""
+1999. And it copied the values of -f and -y before any check of their
+length."""
 import os
 import shutil
 import subprocess
@@ -98,3 +99,21 @@ def test_file_name_of_150_characters_gives_the_results_of_a_short_name(tmp_path)
     _, files = fpocket(str(tmp_path), "1UYD.pdb", "-w", "b", name=name + ".pdb")
     assert sorted(f.replace(name, "1UYD") for f in files) == sorted(expected)
     assert files[name + "_info.txt"] == expected["1UYD_info.txt"]
+
+
+# The longest name accepted has 1999 characters (M_MAX_PDB_NAME_LEN - 1).
+@pytest.mark.parametrize("option, message", [
+    ("-f", "! Invalid length for the pdb file name"),
+    ("-y", "! Invalid length for the topology file name"),
+])
+def test_file_name_too_long_for_fpocket_is_refused(tmp_path, option, message):
+    shutil.copy(os.path.join(SAMPLE, "1UYD.pdb"), str(tmp_path))
+    for length, refused in [(2000, True), (20000, True), (1999, False)]:
+        value = "a" * length
+        args = ["-f", value] if option == "-f" else ["-f", "1UYD.pdb", "-y", value]
+        result = subprocess.run([FPOCKET, *args], cwd=str(tmp_path), capture_output=True, timeout=600)
+        stderr = result.stderr.decode(errors="replace")
+        # 1999 characters: no such file, which is another error
+        assert result.returncode == 1, (length, result.returncode, stderr[-2000:])
+        assert stderr.count(message) == refused, (length, stderr[-2000:])
+        assert not (refused and (tmp_path / "1UYD_out").exists())
