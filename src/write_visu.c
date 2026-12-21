@@ -132,10 +132,11 @@ void write_visualization(char *pdb_name, char *pdb_out_name)
 
 void write_vmd(char *pdb_name, char *pdb_out_name)
 {
-	char fout[250] = "";
-	char fout2[250] = "";
+	/* pdb_name and the longest suffix it gets here, "_cif_PYMOL.sh" */
+	char fout[strlen(pdb_name) + 20];
+	char fout2[strlen(pdb_name) + 20];
 	char sys_cmd[250] = "";
-	char c_tmp[255];
+	char c_tmp[strlen(pdb_name) + 1];
 	int status;
 
 	strcpy(c_tmp, pdb_name);
@@ -202,10 +203,11 @@ void write_vmd(char *pdb_name, char *pdb_out_name)
 
 void write_vmd_mmcif(char *pdb_name, char *pdb_out_name)
 {
-	char fout[250] = "";
-	char fout2[250] = "";
+	/* pdb_name and the longest suffix it gets here, "_cif_PYMOL.sh" */
+	char fout[strlen(pdb_name) + 20];
+	char fout2[strlen(pdb_name) + 20];
 	char sys_cmd[250] = "";
-	char c_tmp[255];
+	char c_tmp[strlen(pdb_name) + 1];
 	int status;
 
 	strcpy(c_tmp, pdb_name);	
@@ -287,11 +289,12 @@ void write_vmd_mmcif(char *pdb_name, char *pdb_out_name)
 */
 void write_pymol(char *pdb_name, char *pdb_out_name)
 {
-	char fout[250] = "";
-	char fout2[250] = "";
+	/* pdb_name and the longest suffix it gets here, "_cif_PYMOL.sh" */
+	char fout[strlen(pdb_name) + 20];
+	char fout2[strlen(pdb_name) + 20];
 	char sys_cmd[250] = "";
 	FILE *f, *f_pml;
-	char c_tmp[255];
+	char c_tmp[strlen(pdb_name) + 1];
 	int status;
 
 	strcpy(c_tmp, pdb_name);
@@ -345,11 +348,12 @@ void write_pymol(char *pdb_name, char *pdb_out_name)
 
 void write_pymol_mmcif(char *pdb_name, char *pdb_out_name)
 {
-	char fout[250] = "";
-	char fout2[250] = "";
+	/* pdb_name and the longest suffix it gets here, "_cif_PYMOL.sh" */
+	char fout[strlen(pdb_name) + 20];
+	char fout2[strlen(pdb_name) + 20];
 	char sys_cmd[250] = "";
 	FILE *f, *f_pml;
-	char c_tmp[255];
+	char c_tmp[strlen(pdb_name) + 1];
 	int status;
 
 	strcpy(c_tmp, pdb_name);

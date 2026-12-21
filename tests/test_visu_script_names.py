@@ -1,6 +1,7 @@
 """The VMD and PyMOL scripts written next to the results had the file name in
 them unquoted: with a space in the name they did not open the results, with a
-';' or a '`' they ran a part of the name as a command.
+';' or a '`' they ran a part of the name as a command. And a path of about 240
+characters or more overflowed the buffers that hold the script names.
 
 Neither VMD nor PyMOL is available to the tests: the launchers are run with
 stand-in vmd and pymol programs that record their arguments, the .pml with a
@@ -154,3 +155,33 @@ def test_no_script_for_a_name_that_cannot_be_quoted(tmp_path, name):
     scripts = [f for f in os.listdir(out_dir) if f.endswith((".sh", ".tcl", ".pml"))]
     assert scripts == [], "scripts written with a name that they cannot quote"
     assert result.stderr.decode(errors="replace").count("scripts not written") == 1
+
+
+def scripts_written(directory, name, *args):
+    """Run fpocket on <directory>/<name>.pdb; the scripts it wrote, by file name."""
+    directory.mkdir()
+    result = fpocket_on_copy(directory, name, *args)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+    out_dir = directory / (name + "_out")
+    return {f: (out_dir / f).read_text() for f in os.listdir(out_dir)
+            if f.endswith((".sh", ".tcl", ".pml"))}
+
+
+# write_visu.c held the script names, <path without .pdb>_out/<name>_VMD.sh and
+# the like, in 250 characters. In the mmCIF mode the pocket files have a limit
+# of 250 characters of their own (writepocket.c): that case has a longer name
+# in a shorter path, so that only its two launchers are longer than that.
+@pytest.mark.parametrize("name, args, path_length", [
+    ("1UYD", [], 290),
+    ("a_twenty_letter_name", ["-w", "m"], 220)])
+def test_scripts_written_for_a_long_path(tmp_path, name, args, path_length):
+    """The scripts do not hold the directory: they are those of a short path."""
+    padding = path_length - len(str(tmp_path)) - len("/") - len("/" + name + ".pdb")
+    if padding < 1:
+        pytest.skip("the temporary directory has a path of %d characters already"
+                    % len(str(tmp_path)))
+    long_directory = tmp_path / ("d" * padding)
+    assert len(str(long_directory / (name + ".pdb"))) == path_length
+    expected = scripts_written(tmp_path / "short", name, *args)
+    assert len(expected) == 4
+    assert scripts_written(long_directory, name, *args) == expected
