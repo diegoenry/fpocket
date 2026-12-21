@@ -1,6 +1,7 @@
 """mdpocket copied the values of its options into fixed buffers without
 checking their length: a value that did not fit was written past the end of
-the buffer, silently for a few characters and with a crash for many."""
+the buffer, silently for a few characters and with a crash for many. dpocket
+checked the length of its -o prefix, but not the suffix that it appends."""
 import os
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MDPOCKET = os.path.join(REPO, "bin", "mdpocket")
+DPOCKET = os.path.join(REPO, "bin", "dpocket")
 SNAPSHOT = os.path.join(REPO, "data", "sample", "mdpocket", "2yex.pdb")
 
 LIST = ("--pdb_list", "list.txt")
@@ -87,3 +89,30 @@ def test_mdpocket_refuses_a_very_long_value(tmp_path, option):
     assert_refused(result, stderr, option)
     # and mdpocket did not go on with the default value
     assert not (tmp_path / "mdpout_dens_grid.dx").exists()
+
+
+def test_dpocket_output_prefix_must_fit_with_its_suffix(tmp_path):
+    """The prefix has no '.': dpocket cuts it at the last one."""
+    shutil.copy(os.path.join(REPO, "data", "sample", "1UYD.pdb"), tmp_path)
+    (tmp_path / "one.txt").write_text("1UYD.pdb\tPU8\n")
+    directory = "d" * 200
+    (tmp_path / directory).mkdir()
+    names = sorted("o" * 90 + suffix for suffix in ("_exp.txt", "_fp.txt", "_fpn.txt"))
+    defaults = ("dpout_explicitp.txt", "dpout_fpocketp.txt", "dpout_fpocketnp.txt")
+    # 299 characters and the end of the string: the 300 bytes of the buffer
+    assert len(directory + "/" + "o" * 90 + "_exp.txt") == 299
+
+    result = subprocess.run([DPOCKET, "-f", "one.txt", "-o", directory + "/" + "o" * 90],
+                            cwd=str(tmp_path), capture_output=True, timeout=120)
+    assert result.returncode == 0
+    assert b"too long" not in result.stdout
+    assert sorted(os.listdir(tmp_path / directory)) == names
+    assert not [name for name in defaults if (tmp_path / name).exists()]
+
+    # One more character: the default names, as for any prefix that is too long.
+    result = subprocess.run([DPOCKET, "-f", "one.txt", "-o", directory + "/" + "o" * 91],
+                            cwd=str(tmp_path), capture_output=True, timeout=120)
+    assert result.returncode == 0
+    assert b"! Output file name is too long" in result.stdout
+    assert sorted(os.listdir(tmp_path / directory)) == names
+    assert [name for name in defaults if (tmp_path / name).exists()] == list(defaults)

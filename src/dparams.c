@@ -132,7 +132,8 @@ s_dparams* get_dpocket_args(int nargs, char **args) {
                     if (nstats >= 1) fprintf(stdout, "! More than one single file for the stats output file has been given. Ignoring this one.\n");
                     else {
                         if (i < nargs - 1) {
-                            if (strlen(args[++i]) < M_MAX_FILE_NAME_LENGTH) {
+                            /* with room for the longest suffix */
+                            if (strlen(args[++i]) + strlen("_exp.txt") < M_MAX_FILE_NAME_LENGTH) {
                                 remove_ext(args[i]);
                                 sprintf(par->f_exp, "%s_exp.txt", args[i]);
                                 sprintf(par->f_fpckp, "%s_fp.txt", args[i]);
