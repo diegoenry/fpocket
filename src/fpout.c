@@ -55,14 +55,16 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 extern char write_mode[10];
 void write_out_fpocket(c_lst_pockets *pockets, s_pdb *pdb, char *pdbname)
 {
-   char pdb_code[350] = "";
-   char pdb_path[350] = "";
-   char out_path[350] = "";
-   char out_path_tmp[350] = "";
-   char pdb_out_path[350] = "";
-   char info_out_path[350] = "";
-   char mmcif_out_path[350] = "";
-   char fout[350] = "";
+   /* The longest name built here is <path>/<code>_out/<code>_pockets.pqr */
+   size_t len = 2 * strlen(pdbname) + 30;
+   char pdb_code[len];
+   char pdb_path[len];
+   char out_path[len];
+   char out_path_tmp[len];
+   char pdb_out_path[len];
+   char info_out_path[len];
+   char mmcif_out_path[len];
+   char fout[len];
    char command[370] = "";
    int status;
 
@@ -329,10 +331,12 @@ void write_out_fpocket_info_json(c_lst_pockets *pockets, char *output_file_name,
 */
 void write_out_fpocket_DB(c_lst_pockets *pockets, s_pdb *pdb, char *input_name) //s_fparams *params)
 {
-   char pdb_code[350] = "";
-   char pdb_path[350] = "";
-   char out_path[350] = "";
-   char pdb_out_path[350] = "";
+   /* The longest name built here is <path>/<code>_out_out.pdb */
+   size_t len = strlen(input_name) + 30;
+   char pdb_code[len];
+   char pdb_path[len];
+   char out_path[len];
+   char pdb_out_path[len];
    char command[370] = "";
 
    if (pockets)

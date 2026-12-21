@@ -192,7 +192,7 @@ void write_pocket_mmcif_DB(const char out[], s_pocket *pocket, s_pdb *pdb) {
     int n_sa = 0;
     int *sa = NULL; /*surrounding atoms container*/
     s_vvertice **tab_vert = NULL;
-    char tmp[250];
+    char tmp[strlen(out) + 1];
     strcpy(tmp,out);
     remove_ext(tmp);
     remove_path(tmp);
@@ -310,7 +310,7 @@ void write_pockets_single_mmcif(const char out[], s_pdb *pdb, c_lst_pockets *poc
     node_pocket *nextPocket;
     node_vertice *nextVertice;
     int i=0;
-    char tmp[250];
+    char tmp[strlen(out) + 1];
     strcpy(tmp,out);
     remove_ext(tmp);
     remove_path(tmp);
@@ -706,7 +706,7 @@ void write_pocket_mmcif(const char out[], s_pocket *pocket) {
 
     s_atm **atms = (s_atm**) my_malloc(sizeof (s_atm*)*10);
     s_atm *atom = NULL;
-    char tmp[250];
+    char tmp[strlen(out) + 1];
     FILE *f = fopen(out, "w");
     strcpy(tmp,out);
     remove_ext(tmp);
