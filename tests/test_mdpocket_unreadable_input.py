@@ -151,3 +151,24 @@ def test_trajectory_that_cannot_be_opened_is_an_error(tmp_path, characterize):
     result, stderr = run_mdpocket(tmp_path, "--trajectory_file", "nonexistent.dcd", "--trajectory_format", "dcd",
                                   "-f", "top.pdb", *(SELECTED if characterize else []))
     assert_clean_failure(result, stderr, "could not open file 'nonexistent.dcd'")
+
+
+# An output file that cannot be opened
+
+@pytest.mark.parametrize("args, name", [
+    (["--output_prefix", "nodir/x"], "nodir/x_freq.dx"),
+    (["--output_prefix", "nodir/x", *SELECTED], "nodir/x_descriptors.txt"),
+    ([], "time.txt"),
+    (["--output_all_snapshots"], "2yex_out.pdb"),
+])
+def test_output_file_that_cannot_be_opened_is_an_error(tmp_path, args, name):
+    """The directory nodir does not exist, and there is a directory in the
+    place of the two files that mdpocket writes in the working directory
+    whatever the prefix is."""
+    write_inputs(tmp_path)
+    (tmp_path / "list.txt").write_text("2yex.pdb\n")
+    if "/" not in name:
+        (tmp_path / name).mkdir()
+    result, stderr = run_mdpocket(tmp_path, "--pdb_list", "list.txt", *args)
+    assert_clean_failure(result, stderr, "! Output file '%s' could not be opened" % name)
+    assert stderr.count("could not be opened") == 1

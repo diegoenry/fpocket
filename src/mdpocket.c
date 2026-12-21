@@ -73,6 +73,12 @@ static int register_cb(void *v, vmdplugin_t *p) {
 #define M_MDP_DETECT_CLOSE { fclose(fout1); fclose(fout2); fclose(fout3); fclose(fout4); fclose(fout5); fclose(timef); }
 #define M_MDP_CHARACT_CLOSE { fclose(descfile); fclose(fout[0]); fclose(fout[1]); fclose(wantedpocket->fpdb); fclose(null); }
 
+/* Say which output file could not be opened; mdpocket then ends with an error status */
+static void output_file_error(const char *path) {
+    fprintf(stderr, "! Output file '%s' could not be opened.\n", path);
+    m_flag_error();
+}
+
 void mdpocket_detect(s_mdparams *par) {
     int i = 0, j, k;
 
@@ -137,7 +143,7 @@ void mdpocket_detect(s_mdparams *par) {
         fout4 = fopen(par->f_densiso, "w"); /*iso pdb output*/
         fout5 = fopen(par->f_appdb, "w"); /*all atom -> pocket density output on bfactors*/
         timef = fopen("time.txt", "w"); /*performance measurement output*/
-        if (fout1 && fout2 && fout3 && fout4 && fout5) {
+        if (fout1 && fout2 && fout3 && fout4 && fout5 && timef) {
           
             //mdconcat=init_md_concat();  /*alloc & init of the mdconcat structure*/
             clock_t b, e; /*for the calculation time measurements*/
@@ -351,9 +357,11 @@ void mdpocket_detect(s_mdparams *par) {
                     cf = fopen(cf_name, "w");
                     rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
                     project_grid_on_atoms(densgrid, cpdb);
-                    write_first_bfactor_density(cf, cpdb);
+                    if (cf) {
+                        write_first_bfactor_density(cf, cpdb);
+                        fclose(cf);
+                    } else output_file_error(cf_name);
                     free_pdb_atoms(cpdb);
-                    fclose(cf);
                 }
 
             }
@@ -379,18 +387,15 @@ void mdpocket_detect(s_mdparams *par) {
             if (DEBUG) print_number_of_objects_in_memory();
 
         } else {
-            /*if(! fout[0]) {
-                    fprintf(stdout, "! Output file <%s> couldn't be opened.\n",
-                                    par->f_pqr) ;
-            }
-            else */
-            for (i = 1; i < 6; i++) {
-                if (!fout1) {
-                    fprintf(stdout, "! Output file couldn't be opened.\n");
-                }
-            }
+            output_file_error(!fout1 ? par->f_freqdx : !fout2 ? par->f_densdx : !fout3 ? par->f_freqiso :
+                              !fout4 ? par->f_densiso : !fout5 ? par->f_appdb : "time.txt");
+            if (fout1) fclose(fout1);
+            if (fout2) fclose(fout2);
+            if (fout3) fclose(fout3);
+            if (fout4) fclose(fout4);
+            if (fout5) fclose(fout5);
         }
-        fclose(timef); /*close the performance measurement file handle*/
+        if (timef) fclose(timef); /*close the performance measurement file handle*/
         /*free_mdconcat(mdconcat);*/ /*should be freed by free_all*/
     }
 }
@@ -467,6 +472,15 @@ void mdpocket_characterize(s_mdparams *par) {
         descfile = fopen(par->f_desc, "w"); /*open the descriptor output file*/
         fout[0] = fopen(par->f_ppdb, "w");
         fout[1] = fopen(par->f_apdb, "w");
+        if (!descfile || !fout[0] || !fout[1]) {
+            output_file_error(!descfile ? par->f_desc : !fout[0] ? par->f_ppdb : par->f_apdb);
+            if (descfile) fclose(descfile);
+            if (fout[0]) fclose(fout[0]);
+            if (fout[1]) fclose(fout[1]);
+            fclose(wantedpocket->fpdb);
+            fclose(null);
+            return;
+        }
 
         /*print all the headers in this file*/
         fprintf(descfile, M_MDP_OUTP_HEADER);
@@ -664,11 +678,14 @@ void mdpocket_characterize(s_mdparams *par) {
                         assign_energies(pocket_elec_grid, pocket_vdw_grid, cpocket, topology_pdb);
 
                         if (k % 10 == 0) {
-                            write_grid(pocket_vdw_grid, f_out_vdwgrid);
-                            write_grid(pocket_elec_grid, f_out_elecgrid);
-
-                            fclose(f_out_vdwgrid);
-                            fclose(f_out_elecgrid);
+                            if (f_out_vdwgrid) {
+                                write_grid(pocket_vdw_grid, f_out_vdwgrid);
+                                fclose(f_out_vdwgrid);
+                            } else output_file_error(vdwgrid_path);
+                            if (f_out_elecgrid) {
+                                write_grid(pocket_elec_grid, f_out_elecgrid);
+                                fclose(f_out_elecgrid);
+                            } else output_file_error(elecgrid_path);
                         }
                     }
 
@@ -717,11 +734,15 @@ void mdpocket_characterize(s_mdparams *par) {
                 elec_file = fopen(par->f_elec, "w");
                 vdw_file = fopen(par->f_vdw, "w");
 
-                write_grid(pocket_vdw_grid, vdw_file);
-                fclose(vdw_file);
+                if (vdw_file) {
+                    write_grid(pocket_vdw_grid, vdw_file);
+                    fclose(vdw_file);
+                } else output_file_error(par->f_vdw);
 
-                write_grid(pocket_elec_grid, elec_file);
-                fclose(elec_file);
+                if (elec_file) {
+                    write_grid(pocket_elec_grid, elec_file);
+                    fclose(elec_file);
+                } else output_file_error(par->f_elec);
 
             }
 
