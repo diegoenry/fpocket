@@ -75,6 +75,7 @@ void write_md_grid(s_mdgrid *g, FILE *f, FILE *fiso,s_mdparams *par,float isoval
     float cv;
     float rx,ry,rz;
     size_t cnt=0;
+    char id_buf[6];
     /*write the header of the dx file*/
 
        
@@ -104,10 +105,15 @@ void write_md_grid(s_mdgrid *g, FILE *f, FILE *fiso,s_mdparams *par,float isoval
                 fprintf(f,"%.3f ",cv);
                 if(cv>=isovalue){
                     cnt++;
+                    /*the number keeps its 5 columns, as in write_pdb_atom_line:
+                      hexadecimal from 100000, stars when that does not fit either*/
+                    if(cnt<100000) snprintf(id_buf,sizeof(id_buf),"%5d",(int)cnt);
+                    else if(cnt<=0xfffff) snprintf(id_buf,sizeof(id_buf),"%05x",(unsigned int)cnt);
+                    else snprintf(id_buf,sizeof(id_buf),"*****");
                     rx=g->origin[0]+cx*g->resolution;
                     ry=g->origin[1]+cy*g->resolution;
                     rz=g->origin[2]+cz*g->resolution;
-                    fprintf(fiso,"ATOM  %5d  C   PTH     1    %8.3f%8.3f%8.3f%6.2f%6.2f\n",(int)cnt,rx,ry,rz,0.0,0.0);
+                    fprintf(fiso,"ATOM  %5s  C   PTH     1    %8.3f%8.3f%8.3f%6.2f%6.2f\n",id_buf,rx,ry,rz,0.0,0.0);
                 }
                 i++;
             }

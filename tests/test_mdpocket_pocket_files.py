@@ -1,7 +1,9 @@
-"""mdpocket looked up the atoms of the selected pocket by PDB serial number:
-the atoms of another chain were written when the numbers repeat."""
+"""mdpocket looked up the atoms of the selected pocket by PDB serial number
+(the atoms of another chain were written when the numbers repeat) and shifted
+the columns of the iso-contour files from point 100000 on."""
 import math
 import os
+import shutil
 import subprocess
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,3 +52,16 @@ def test_pocket_atoms_when_serial_numbers_repeat(tmp_path):
     points = [xyz(l) for l in selected]
     for l in written:
         assert min(math.dist(xyz(l), p) for p in points) < 4.01, l
+
+
+def test_iso_points_from_100000_keep_the_pdb_columns(tmp_path):
+    """Alpha spheres of up to 20 A (-M), kept whatever the size of their
+    pocket (-i 1), mark more than 100000 points of the frequency grid."""
+    shutil.copy(SNAPSHOT, tmp_path)
+    run_mdpocket(tmp_path, "2yex.pdb", "-M", "20", "-i", "1")
+    points = atom_lines(tmp_path / "mdpout_freq_iso_0_5.pdb")
+    assert len(points) > 150000
+    for line in points:
+        # a PDB reader takes the coordinates from columns 31-54
+        written = tuple(float(v) for v in line.split()[5:8])
+        assert len(line) == 66 and xyz(line) == written, line
