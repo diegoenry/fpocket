@@ -53,8 +53,53 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 extern char write_mode[10];
 
+/**
+   ## FUNCTION:
+	visu_name_quoting
+
+   ## SPECIFICATION:
+	Tell how the name of a structure can be written in the sh, Tcl and PyMOL
+	scripts. Letters, digits, '_', '.' and '-' need no quotes. Quotes cannot
+	carry: ' (sh), { } \ (Tcl), " \ (Python string of the .pml), control
+	characters, a leading '-' (vmd and pymol read it as an option), and what
+	PyMOL changes in the name of a file or of its script whatever the quotes:
+	it expands '$' and a leading '~', cuts at ';' and drops a leading space.
+
+   ## PARAMETERS:
+	@ const char *name : name of the structure, without its path
+
+   ## RETURN:
+	0 if the name is written as it is, 1 if it has to be quoted, -1 if it
+	cannot be quoted (write_visualization writes no script then)
+
+*/
+static int visu_name_quoting(const char *name)
+{
+	int quote = 0;
+	const char *c;
+
+	if (name[0] == '-' || name[0] == '~' || name[0] == ' ')
+		return -1;
+	for (c = name; *c; c++)
+	{
+		if ((unsigned char)*c < 32 || *c == 127 || strchr("'{}\\\"$;", *c))
+			return -1;
+		if (!isalnum((unsigned char)*c) && !strchr("_.-", *c))
+			quote = 1;
+	}
+	return quote;
+}
+
 void write_visualization(char *pdb_name, char *pdb_out_name)
 {
+	const char *name = strrchr(pdb_name, '/');
+
+	name = name ? name + 1 : pdb_name;
+	if(visu_name_quoting(name) < 0){
+	fprintf(stderr, "! Warning: VMD and PyMOL scripts not written: the name %s has a character that cannot be written safely in them.\n", name);
+	return;
+	}
+
 	if(write_mode[0] == 'p' || write_mode[0] == 'b'){
 	write_vmd(pdb_name, pdb_out_name);
 	write_pymol(pdb_name, pdb_out_name);
@@ -95,6 +140,8 @@ void write_vmd(char *pdb_name, char *pdb_out_name)
 
 	strcpy(c_tmp, pdb_name);
 	remove_path(c_tmp);
+	int quote = visu_name_quoting(c_tmp);
+	const char *sq = quote ? "'" : "", *lb = quote ? "{" : "", *rb = quote ? "}" : "";
 	FILE *f, *f_tcl;
 	sprintf(fout, "%s_VMD.sh", pdb_name);
 	f = fopen(fout, "w");
@@ -106,7 +153,7 @@ void write_vmd(char *pdb_name, char *pdb_out_name)
 		if (f_tcl)
 		{
 			/* Write bash script for visualization using VMD */
-			fprintf(f, "#!/bin/bash\nvmd %s -e %s.tcl\n", pdb_out_name, c_tmp);
+			fprintf(f, "#!/bin/bash\nvmd %s%s%s -e %s%s.tcl%s\n", sq, pdb_out_name, sq, sq, c_tmp, sq);
 			fflush(f);
 			fclose(f);
 
@@ -121,7 +168,7 @@ void write_vmd(char *pdb_name, char *pdb_out_name)
 			fprintf(f_tcl, "   mol selection $selection\n");
 			fprintf(f_tcl, "   mol addrep $id\n}\n\n");
 
-			fprintf(f_tcl, "set id [mol new %s_out.pdb type pdb]\n", c_tmp);
+			fprintf(f_tcl, "set id [mol new %s%s_out.pdb%s type pdb]\n", lb, c_tmp, rb);
 			fprintf(f_tcl, "mol delrep top $id\n");
 
 			fprintf(f_tcl, "highlighting Name \"Lines\" $id \"protein\"\n");
@@ -130,14 +177,14 @@ void write_vmd(char *pdb_name, char *pdb_out_name)
 			fprintf(f_tcl, "highlighting \"ColorID 7\" \"VdW 0.4\" $id \"protein and occupancy>0.95\"\n");
 
 			//fprintf(f_tcl,"mol new \"../%s.pdb\"\n",c_tmp);
-			fprintf(f_tcl, "set id [mol new %s_pockets.pqr type pqr]\n\
+			fprintf(f_tcl, "set id [mol new %s%s_pockets.pqr%s type pqr]\n\
                         mol selection \"all\" \n \
                         mol material \"Glass3\" \n \
                         mol delrep top $id \n \
                         mol representation \"QuickSurf 0.3\" \n \
                         mol color ResId $id \n \
                         mol addrep $id \n",
-					c_tmp);
+					lb, c_tmp, rb);
 			fprintf(f_tcl, "highlighting Index \"Points 1\" $id \"resname STP\"\n");
 			fprintf(f_tcl, "display rendermode GLSL\n");
 			fclose(f_tcl);
@@ -163,6 +210,8 @@ void write_vmd_mmcif(char *pdb_name, char *pdb_out_name)
 
 	strcpy(c_tmp, pdb_name);	
 	remove_path(c_tmp);
+	int quote = visu_name_quoting(c_tmp);
+	const char *sq = quote ? "'" : "", *lb = quote ? "{" : "", *rb = quote ? "}" : "";
 	FILE *f, *f_tcl;
 	sprintf(fout, "%s_cif_VMD.sh", pdb_name);
 	f = fopen(fout, "w");
@@ -175,7 +224,7 @@ void write_vmd_mmcif(char *pdb_name, char *pdb_out_name)
 		{
 			
 			/* Write bash script for visualization using VMD */
-			fprintf(f, "#!/bin/bash\nvmd %s -e %s_cif.tcl\n", pdb_out_name, c_tmp);
+			fprintf(f, "#!/bin/bash\nvmd %s%s%s -e %s%s_cif.tcl%s\n", sq, pdb_out_name, sq, sq, c_tmp, sq);
 			fflush(f);
 			fclose(f);
 
@@ -190,7 +239,7 @@ void write_vmd_mmcif(char *pdb_name, char *pdb_out_name)
 			fprintf(f_tcl, "   mol selection $selection\n");
 			fprintf(f_tcl, "   mol addrep $id\n}\n\n");
 
-			fprintf(f_tcl, "set id [mol new %s_out.cif type pdbx]\n", c_tmp);
+			fprintf(f_tcl, "set id [mol new %s%s_out.cif%s type pdbx]\n", lb, c_tmp, rb);
 			fprintf(f_tcl, "mol delrep top $id\n");
 
 			fprintf(f_tcl, "highlighting Name \"Lines\" $id \"protein\"\n");
@@ -199,14 +248,14 @@ void write_vmd_mmcif(char *pdb_name, char *pdb_out_name)
 			fprintf(f_tcl, "highlighting \"ColorID 7\" \"VdW 0.4\" $id \"protein and occupancy>0.95\"\n");
 
 			//fprintf(f_tcl,"mol new \"../%s.pdb\"\n",c_tmp);
-			fprintf(f_tcl, "set id [mol new %s_pockets.pqr type pqr]\n\
+			fprintf(f_tcl, "set id [mol new %s%s_pockets.pqr%s type pqr]\n\
                         mol selection \"all\" \n \
                         mol material \"Glass3\" \n \
                         mol delrep top $id \n \
                         mol representation \"QuickSurf 0.3\" \n \
                         mol color ResId $id \n \
                         mol addrep $id \n",
-					c_tmp);
+					lb, c_tmp, rb);
 			fprintf(f_tcl, "highlighting Index \"Points 1\" $id \"resname STP\"\n");
 			fprintf(f_tcl, "display rendermode GLSL\n");
 			fclose(f_tcl);
@@ -247,6 +296,8 @@ void write_pymol(char *pdb_name, char *pdb_out_name)
 
 	strcpy(c_tmp, pdb_name);
 	remove_path(c_tmp);
+	int quote = visu_name_quoting(c_tmp);
+	const char *sq = quote ? "'" : "";
 	sprintf(fout, "%s_PYMOL.sh", pdb_name);
 	f = fopen(fout, "w");
 	if (f)
@@ -256,14 +307,15 @@ void write_pymol(char *pdb_name, char *pdb_out_name)
 		if (f_pml)
 		{
 			/* Write bash script for visualization using VMD */
-			fprintf(f, "#!/bin/bash\npymol %s.pml\n", c_tmp);
+			fprintf(f, "#!/bin/bash\npymol %s%s.pml%s\n", sq, c_tmp, sq);
 			fflush(f);
 			fclose(f);
 
 			status = m_make_executable(fout);
 			/* Write pml script */
 			fprintf(f_pml, "from pymol import cmd,stored\n");
-			fprintf(f_pml, "load %s\n", pdb_out_name);
+			/* PyMOL's load cuts its argument at ( [ and , even inside quotes: a Python string is kept whole */
+			fprintf(f_pml, quote ? "cmd.load(\"%s\")\n" : "load %s\n", pdb_out_name);
 			fprintf(f_pml, "#select pockets, resn STP\n");
 			fprintf(f_pml, "stored.list=[]\n");
 			fprintf(f_pml, "cmd.iterate(\"(resn STP)\",\"stored.list.append(resi)\")	#read info about residues STP\n");
@@ -302,6 +354,8 @@ void write_pymol_mmcif(char *pdb_name, char *pdb_out_name)
 
 	strcpy(c_tmp, pdb_name);
 	remove_path(c_tmp);
+	int quote = visu_name_quoting(c_tmp);
+	const char *sq = quote ? "'" : "";
 	sprintf(fout, "%s_cif_PYMOL.sh", pdb_name);
 	f = fopen(fout, "w");
 	if (f)
@@ -311,14 +365,15 @@ void write_pymol_mmcif(char *pdb_name, char *pdb_out_name)
 		if (f_pml)
 		{
 			/* Write bash script for visualization using VMD */
-			fprintf(f, "#!/bin/bash\npymol %s_cif.pml\n", c_tmp);
+			fprintf(f, "#!/bin/bash\npymol %s%s_cif.pml%s\n", sq, c_tmp, sq);
 			fflush(f);
 			fclose(f);
 
 			status = m_make_executable(fout);
 			/* Write pml script */
 			fprintf(f_pml, "from pymol import cmd,stored\n");
-			fprintf(f_pml, "load %s\n", pdb_out_name);
+			/* PyMOL's load cuts its argument at ( [ and , even inside quotes: a Python string is kept whole */
+			fprintf(f_pml, quote ? "cmd.load(\"%s\")\n" : "load %s\n", pdb_out_name);
 			fprintf(f_pml, "#select pockets, resn STP\n");
 			fprintf(f_pml, "stored.list=[]\n");
 			fprintf(f_pml, "cmd.iterate(\"(resn STP)\",\"stored.list.append(resi)\")	#read info about residues STP\n");
