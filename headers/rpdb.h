@@ -164,6 +164,7 @@ int get_number_of_h_atoms(s_pdb *pdb);
 
 void free_pdb_atoms(s_pdb *pdb) ;
 s_min_max_coords *float_get_min_max_from_pdb(s_pdb *pdb);
+int pdb_coords_are_finite(s_pdb *pdb);
 void init_coord_grid(s_pdb *pdb);
 void create_coord_grid(s_pdb *pdb);
 void fill_coord_grid(s_pdb *pdb);

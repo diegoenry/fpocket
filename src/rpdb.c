@@ -189,6 +189,25 @@ s_min_max_coords *float_get_min_max_from_pdb(s_pdb *pdb)
     return (NULL);
 }
 
+/* Returns 1 if all the coordinates are finite numbers. Otherwise (nan or inf
+   in an mmCIF file) reports the first such atom, flags the error and
+   returns 0. */
+int pdb_coords_are_finite(s_pdb *pdb)
+{
+    int i;
+    for (i = 0; i < pdb->natoms; i++)
+    {
+        s_atm *a = pdb->latoms + i;
+        if (!isfinite(a->x) || !isfinite(a->y) || !isfinite(a->z))
+        {
+            fprintf(stderr, "! Atom %d (%s of %s %d) of '%s' has a coordinate that is not a finite number.\n",
+                    a->id, a->name, a->res_name, a->res_id, pdb->fname);
+            m_flag_error();
+            return 0;
+        }
+    }
+    return 1;
+}
 
 void create_coord_grid(s_pdb *pdb)
 {
