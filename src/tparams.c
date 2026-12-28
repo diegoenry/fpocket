@@ -276,6 +276,7 @@ int add_list_data(char *str_list_file, s_tparams *par)
 				nread += add_prot(apobuf, complexbuf, ligbuf, par) ;
 			}
 		}
+		fclose(f) ;
 	}
 	else {
 		fprintf(stderr, "! File %s doesn't exists\n", str_list_file) ;

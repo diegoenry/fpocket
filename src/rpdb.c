@@ -1216,6 +1216,7 @@ s_pdb *rpdb_open(char *fpath, const char *ligan, const int keep_lig, int model_n
     if (natoms == 0)
     {
         fprintf(stderr, "! File '%s' contains no atoms...\n", fpath);
+        fclose(pdb->fpdb);
         my_free(pdb);
 
         return NULL;

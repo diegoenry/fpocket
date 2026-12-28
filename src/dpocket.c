@@ -195,6 +195,9 @@ void desc_pocket(char fcomplexe[], const char ligname[], s_dparams *par,
 		}
 		else fprintf(stdout, "ERROR - PDB file %s could not be opened\n", fcomplexe) ;
 		
+		/* A skipped row must not keep its file open */
+		free_pdb_atoms(pdb_cplx_l) ;
+		free_pdb_atoms(pdb_cplx_nl) ;
 		return ;
 	}
 
@@ -231,6 +234,8 @@ void desc_pocket(char fcomplexe[], const char ligname[], s_dparams *par,
 	pockets = search_pocket(pdb_cplx_nl, par->fpar,pdb_cplx_l) ;
 	if(pockets == NULL) {
 		fprintf(stdout, "ERROR - No pocket found for %s\n", fcomplexe) ;
+		free_pdb_atoms(pdb_cplx_l) ;
+		free_pdb_atoms(pdb_cplx_nl) ;
 		return ;
 	}
         else write_out_fpocket(pockets, pdb_cplx_nl, fcomplexe);
