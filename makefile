@@ -133,8 +133,9 @@ MDPOBJ = $(PATH_OBJ)mdpmain.o $(PATH_OBJ)mdpocket.o $(PATH_OBJ)mdpbase.o $(PATH_
 $(PATH_QHULL)%.o: $(PATH_QHULL)%.c
 	$(CCQHULL) $(QCFLAGS) -c $< -o $@
 
+# -MMD -MP: write obj/%.d, the headers each object depends on (included below)
 $(PATH_OBJ)%.o: $(PATH_SRC)%.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 	
 $(PATH_OBJ)%.o: $(PATH_SRC)%.cpp
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -166,11 +167,12 @@ $(PATH_BIN)$(MDPOCKET): $(MDPOBJ) $(QOBJS)
 install:
 	mkdir -p $(BINDIR)
 	mkdir -p $(MANDIR)
+	mkdir -p $(LIBDIR)
 	cp $(PATH_BIN)$(FPOCKET) $(BINDIR)
 	cp $(PATH_BIN)$(TPOCKET) $(BINDIR)
 	cp $(PATH_BIN)$(DPOCKET) $(BINDIR)
 	cp $(PATH_BIN)$(MDPOCKET) $(BINDIR)
-	cp $(PATH_MAN)* $(MANDIR)
+	cp $(PATH_MAN)*.8 $(MANDIR)
 	cp $(PATH_LIB)* $(LIBDIR)
 
 # Regression tests (need pytest, see tests/environment.yml)
@@ -180,17 +182,20 @@ check test:
 
 clean:
 	rm -f $(PATH_QHULL)*.o
-	rm -f $(PATH_OBJ)*.o
+	rm -f $(PATH_OBJ)*.o $(PATH_OBJ)*.d
 	rm -f $(PATH_BIN)$(FPOCKET)
 	rm -f $(PATH_BIN)$(TPOCKET)
 	rm -f $(PATH_BIN)$(DPOCKET)
 	rm -f $(PATH_BIN)$(MDPOCKET)
-	cd src/qhull && make clean && rm lib/libqhull*.a
+	cd src/qhull && make clean && rm -f lib/libqhull*.a
 
 uninstall:
-	rm -f $(PATH_BIN)$(FPOCKET) $(BINDIR)$(FPOCKET)
-	rm -f $(PATH_BIN)$(TPOCKET) $(BINDIR)$(TPOCKET)
-	rm -f $(PATH_BIN)$(DPOCKET) $(BINDIR)$(DPOCKET)
-	rm -f $(PATH_BIN)$(MDPOCKET) $(BINDIR)$(MDPOCKET)
+	rm -f $(BINDIR)$(FPOCKET)
+	rm -f $(BINDIR)$(TPOCKET)
+	rm -f $(BINDIR)$(DPOCKET)
+	rm -f $(BINDIR)$(MDPOCKET)
 	rm -f $(MANDIR)fpocket.8 $(MANDIR)tpocket.8 $(MANDIR)dpocket.8
 	
+
+# Header dependencies written by the compiler (none before the first build)
+-include $(wildcard $(PATH_OBJ)*.d)
