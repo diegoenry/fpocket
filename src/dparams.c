@@ -273,6 +273,7 @@ int add_list_complexes(char *str_list_file, s_dparams *par) {
             }
 
         }
+        fclose(f);
     } else {
         fprintf(stderr, "! File %s doesn't exists\n", str_list_file);
     }

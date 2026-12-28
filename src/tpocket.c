@@ -449,6 +449,7 @@ int test_set(s_tparams *par, int i, float ddata [][M_NDDATA], int idata [][M_NID
 						fc, fa, lig, apdb, cpdb) ;
 		if(cpdb) free_pdb_atoms(cpdb) ;
 		if(apdb) free_pdb_atoms(apdb) ;
+		if(cpdb_nolig) free_pdb_atoms(cpdb_nolig) ;
 		
 		return M_LIGNOTFOUND ;
 	}
@@ -458,6 +459,10 @@ int test_set(s_tparams *par, int i, float ddata [][M_NDDATA], int idata [][M_NID
 		
 		fprintf(stderr, "! Ligand '%s' not found in the complex %s...\n",
 						lig, fc) ;
+		/* A skipped row must not keep its files open */
+		free_pdb_atoms(apdb) ;
+		free_pdb_atoms(cpdb) ;
+		free_pdb_atoms(cpdb_nolig) ;
 		
 		return M_LIGNOTFOUND ;
 	}
@@ -479,6 +484,9 @@ int test_set(s_tparams *par, int i, float ddata [][M_NDDATA], int idata [][M_NID
 	/* Check that at least one pocket has been found */
 	if(!pockets || pockets->n_pockets <= 0) {
 		if(pockets) c_lst_pocket_free(pockets) ;
+		free_pdb_atoms(apdb) ;
+		free_pdb_atoms(cpdb) ;
+		free_pdb_atoms(cpdb_nolig) ;
 		return M_NOPOCKETFOUND ;
 	}
 	
