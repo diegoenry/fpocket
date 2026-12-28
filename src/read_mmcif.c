@@ -84,13 +84,18 @@ static int mmcif_split_line(char *line, char **tokens, int max)
 
 /* The molfile plugin copies atom names into 16 bytes without checking their
    length: look for a longer name in the _atom_site loop before the plugin
-   reads the file. Returns 1 (and prints an error) if there is one. */
-static int mmcif_has_too_long_atom_name(FILE *f, const char *fpath)
+   reads the file. It also writes past the end of its atom array if the first
+   atom table of the file (the one it reads) has no auth_asym_id column, from
+   which fpocket takes the chain. (Without auth_seq_id every residue number
+   is 0: such a file is still read.)
+   Returns 1 (and prints an error) if the file must not be given to the plugin. */
+static int mmcif_plugin_cannot_read(FILE *f, const char *fpath)
 {
     char line[2048];
     char *tokens[64];
     int ncol = 0, in_header = 0, in_data = 0, found = 0;
     int cols[2] = {-1, -1}; /* label_atom_id, auth_atom_id */
+    int ntables = 0, has_chain = 0; /* atom tables seen, auth_asym_id in the first */
     int n, k;
     size_t max = sizeof(((molfile_atom_t *)0)->type) - 1;
 
@@ -102,9 +107,13 @@ static int mmcif_has_too_long_atom_name(FILE *f, const char *fpath)
             {
                 ncol = 0;
                 cols[0] = cols[1] = -1;
+                ntables++;
             }
             in_header = 1;
             in_data = 0;
+            /* the whole name, as the plugin compares it */
+            if (ntables == 1 && !strncmp(line + 11, "auth_asym_id", 12) && (line[23] == '\0' || isspace((unsigned char)line[23])))
+                has_chain = 1;
             if (!strncmp(line + 11, "label_atom_id", 13))
                 cols[0] = ncol;
             else if (!strncmp(line + 11, "auth_atom_id", 12))
@@ -133,6 +142,11 @@ static int mmcif_has_too_long_atom_name(FILE *f, const char *fpath)
                 }
             }
         }
+    }
+    if (ntables && !has_chain)
+    {
+        fprintf(stderr, "! File '%s': the atom table has no _atom_site.auth_asym_id column, which fpocket needs.\n", fpath);
+        found = 1;
     }
     rewind(f);
     return found;
@@ -235,7 +249,7 @@ s_pdb *open_mmcif(char *fpath, const char *ligan, const int keep_lig, int model_
         return NULL;
     }
 
-    if (mmcif_has_too_long_atom_name(pdb->fpdb, fpath))
+    if (mmcif_plugin_cannot_read(pdb->fpdb, fpath))
     {
         fclose(pdb->fpdb);
         my_free(pdb);
