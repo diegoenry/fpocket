@@ -167,11 +167,12 @@ $(PATH_BIN)$(MDPOCKET): $(MDPOBJ) $(QOBJS)
 install:
 	mkdir -p $(BINDIR)
 	mkdir -p $(MANDIR)
+	mkdir -p $(LIBDIR)
 	cp $(PATH_BIN)$(FPOCKET) $(BINDIR)
 	cp $(PATH_BIN)$(TPOCKET) $(BINDIR)
 	cp $(PATH_BIN)$(DPOCKET) $(BINDIR)
 	cp $(PATH_BIN)$(MDPOCKET) $(BINDIR)
-	cp $(PATH_MAN)* $(MANDIR)
+	cp $(PATH_MAN)*.8 $(MANDIR)
 	cp $(PATH_LIB)* $(LIBDIR)
 
 # Regression tests (need pytest, see tests/environment.yml)
@@ -189,10 +190,10 @@ clean:
 	cd src/qhull && make clean && rm -f lib/libqhull*.a
 
 uninstall:
-	rm -f $(PATH_BIN)$(FPOCKET) $(BINDIR)$(FPOCKET)
-	rm -f $(PATH_BIN)$(TPOCKET) $(BINDIR)$(TPOCKET)
-	rm -f $(PATH_BIN)$(DPOCKET) $(BINDIR)$(DPOCKET)
-	rm -f $(PATH_BIN)$(MDPOCKET) $(BINDIR)$(MDPOCKET)
+	rm -f $(BINDIR)$(FPOCKET)
+	rm -f $(BINDIR)$(TPOCKET)
+	rm -f $(BINDIR)$(DPOCKET)
+	rm -f $(BINDIR)$(MDPOCKET)
 	rm -f $(MANDIR)fpocket.8 $(MANDIR)tpocket.8 $(MANDIR)dpocket.8
 	
 

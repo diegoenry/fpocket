@@ -49,3 +49,44 @@ def test_an_object_is_rebuilt_when_a_header_it_includes_changes(tree):
 def test_clean_succeeds_on_a_tree_that_was_never_built(tree):
     result = make(tree, "clean")
     assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+
+
+@pytest.fixture
+def built_tree(tree):
+    """The tree with stand-ins for the four binaries: install and uninstall only copy and remove files."""
+    for program in PROGRAMS:
+        (tree / "bin" / program).write_text("#!/bin/sh\n")
+    # what `make install` finds in the folder of the prebuilt molfile library
+    library = tree / "plugins" / "LINUXAMD64" / "molfile"
+    library.mkdir(parents=True)
+    (library / "libmolfile_plugin.a").write_text("")
+    return tree
+
+
+def prefix_args(prefix):
+    # the makefile appends the file names to these, hence the final slash
+    return ["BINDIR=%s/bin/" % prefix, "MANDIR=%s/man/man8/" % prefix, "LIBDIR=%s/lib/" % prefix]
+
+
+def test_install_into_a_new_prefix(built_tree, tmp_path):
+    prefix = tmp_path / "prefix"
+
+    result = make(built_tree, "install", *prefix_args(prefix))
+
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+    assert sorted(os.listdir(prefix / "bin")) == sorted(PROGRAMS)
+    assert sorted(os.listdir(prefix / "man" / "man8")) == ["dpocket.8", "fpocket.8", "tpocket.8"]
+
+
+def test_uninstall_removes_what_was_installed_and_keeps_the_build(built_tree, tmp_path):
+    prefix = tmp_path / "prefix"
+    (prefix / "lib").mkdir(parents=True)
+    assert make(built_tree, "install", *prefix_args(prefix)).returncode == 0
+
+    result = make(built_tree, "uninstall", *prefix_args(prefix))
+
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+    assert os.listdir(prefix / "bin") == []
+    assert os.listdir(prefix / "man" / "man8") == []
+    # the binaries of the build tree are not an installation
+    assert sorted(os.listdir(built_tree / "bin")) == sorted(PROGRAMS)
