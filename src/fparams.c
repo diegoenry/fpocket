@@ -568,6 +568,8 @@ s_fparams *get_fpocket_args(int nargs, char **args)
         case M_PAR_PDB_FILE:
             //                printf("option -f with value `%s'\n", optarg);
             status++;
+            if (strlen(optarg) >= M_MAX_PDB_NAME_LEN)
+                return invalid_fpocket_arg(par, "Invalid length for the pdb file name. (Max: %d, Min 1)", M_MAX_PDB_NAME_LEN);
             strcpy(par->pdb_path, optarg);
 
             break;
@@ -627,6 +629,8 @@ s_fparams *get_fpocket_args(int nargs, char **args)
             /*memcpy ( (void *)par->clustering_method,optarg,sizeof(optarg));*/
             break;
         case M_PAR_TOPOLOGY:
+            if (strlen(optarg) >= M_MAX_PDB_NAME_LEN)
+                return invalid_fpocket_arg(par, "Invalid length for the topology file name. (Max: %d, Min 1)", M_MAX_PDB_NAME_LEN);
             strcpy(par->topology_path, optarg);
             break;
         case M_PAR_DB_RUN:

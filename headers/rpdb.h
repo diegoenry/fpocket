@@ -31,7 +31,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #define M_PDB_LINE_LEN 80   /**< actual record size */
 #define M_PDB_BUF_LEN  83    /**< size need to buffer + CR, LF, and NUL */
-#define M_PDB_FILE_NAME_LEN 500 /**< size allocated for PDB file names*/
+#define M_PDB_FILE_NAME_LEN M_MAX_PDB_NAME_LEN /**< size allocated for PDB file names: the longest that is accepted */
 #define M_KEEP_LIG  1       /**< Keep ligand flag*/
 #define M_DONT_KEEP_LIG 0   /**< Don't keep ligand flag*/
 

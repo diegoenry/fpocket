@@ -791,6 +791,39 @@ FILE* fopen_pdb_check_case(char *name, const char *mode)
 }
 
 /**
+   ## FUNCTION:
+	fgets_whole_line
+
+   ## SPECIFICATION:
+	fgets for the files that hold one row per line. A line that does not fit
+	in the buffer is read up to its end and given as an empty string, so that
+	its end is not taken for another row.
+
+   ## PARAMETERS:
+	@ char *buf : OUTPUT The line, empty if it has size characters or more
+	@ int size  : Size of the buffer
+	@ FILE *f   : The file to read
+
+   ## RETURN:
+	buf, NULL at the end of the file.
+
+*/
+char* fgets_whole_line(char *buf, int size, FILE *f)
+{
+	int c ;
+
+	if(!fgets(buf, size, f)) return NULL ;
+
+	/* A full buffer without end of line: is there more than the end of line? */
+	if(!strchr(buf, '\n') && (c = fgetc(f)) != EOF && c != '\n') {
+		while(c != EOF && c != '\n') c = fgetc(f) ;
+		buf[0] = '\0' ;
+	}
+
+	return buf ;
+}
+
+/**
    ## FONCTION:
 	tab_str* str_split_memopt(const char *str, const char sep)
   

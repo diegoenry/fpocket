@@ -93,6 +93,7 @@ void reset_rand_generator(void) ;
 float rand_uniform(float min, float max) ;
 
 FILE* fopen_pdb_check_case(char *name, const char *mode)  ;
+char* fgets_whole_line(char *buf, int size, FILE *f) ;
 
 float float_get_min_in_2D_array(float **t,size_t n,int col);
 float float_get_max_in_2D_array(float **t,size_t n,int col);

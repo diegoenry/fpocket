@@ -53,13 +53,15 @@ void calculate_pocket_energy_grids(c_lst_pockets *pockets, s_fparams *params, s_
     node_pocket *cur_node_pocket = NULL;
     cur_node_pocket = pockets->first;
     int pocket_number = 1;
-    char out_path[350] = "";
-    char out_path_pockets[350] = "";
+    /* The longest name built here is <path>/<code>_out/pockets/pocket_<n>_elec.dx */
+    size_t len = strlen(params->pdb_path) + 60;
+    char out_path[len];
+    char out_path_pockets[len];
     FILE *f_vdw = NULL;
     FILE *f_elec = NULL;
-    char pdb_code[350] = "";
-    char pdb_path[350] = "";
-    char final_path[350] = "";
+    char pdb_code[len];
+    char pdb_path[len];
+    char final_path[len];
     //char pdb_out_path[350] = "" ;
     //char info_out_path[350]="";
     //char fout[350] = "" ;

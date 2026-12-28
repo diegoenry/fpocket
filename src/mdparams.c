@@ -362,8 +362,12 @@ int add_list_snapshots(char *str_list_file, s_mdparams *par)
 
 	if(f) {
         //first read the amount of files to read
-		while(fgets(buf, 210, f)) {
+		while(fgets_whole_line(buf, sizeof(buf), f)) {
 			n = par->nfiles ;
+			if(! buf[0]) {
+				fprintf(stderr, "! Skipping a row longer than %d characters.\n", (int) sizeof(buf) - 1) ;
+				continue ;
+			}
 			status = sscanf(buf, "%s", snapbuf) ;
             if(status < 1) {
 				fprintf(stderr, "! Skipping row '%s' with bad format (status %d).\n",
@@ -379,7 +383,8 @@ int add_list_snapshots(char *str_list_file, s_mdparams *par)
         if(nfiles>0){
             par->fsnapshot = (char**) my_malloc( (nfiles) * sizeof (char*));
             fseek(f, 0, SEEK_SET);
-            while(fgets(buf, 210, f)) {
+            while(fgets_whole_line(buf, sizeof(buf), f)) {
+                if(! buf[0]) continue ; /* too long: reported above */
                 status = sscanf(buf, "%s", snapbuf) ;
                 if(status < 1) {
                     fprintf(stderr, "! Skipping row '%s' with bad format (status %d).\n",
