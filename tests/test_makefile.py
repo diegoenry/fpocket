@@ -44,3 +44,8 @@ def test_an_object_is_rebuilt_when_a_header_it_includes_changes(tree):
 
     assert make(tree, "-q", "obj/utils.o").returncode == 1, (
         "src/utils.c includes headers/utils.h, but obj/utils.o is not rebuilt when it changes")
+
+
+def test_clean_succeeds_on_a_tree_that_was_never_built(tree):
+    result = make(tree, "clean")
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
