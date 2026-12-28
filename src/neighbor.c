@@ -608,15 +608,16 @@ float count_atm_prop_vert_neigh(s_atm **lig, int nlig, s_vvertice **pvert, int n
             dim = lsort->nelem;
 
     float vvalx, vvaly, vvalz;
+    /* one slot per ligand molecule: the caller counts them as the loop below */
     int multi_nb_neigh[n_lig_molecules];
     int multi_nb_lig_atoms[n_lig_molecules];
 
     int c_lig_mol = 0;
     float max_prop = 0.0;
     float tmp = 0.0;
-    char chain_tmp[2];
+    char chain_tmp[sizeof(lig[0]->chain)];
     int resnumber_tmp;
-    strncpy(chain_tmp, lig[0]->chain,2);
+    strcpy(chain_tmp, lig[0]->chain);
     resnumber_tmp = lig[0]->res_id;
 
     s_vvertice *curvp = NULL, *curvm = NULL;
@@ -626,9 +627,9 @@ float count_atm_prop_vert_neigh(s_atm **lig, int nlig, s_vvertice **pvert, int n
     multi_nb_lig_atoms[0] = 0;
     for (i = 0; i < nlig; i++) {
         /*check if we are in a new ligand molecule*/
-        if (strncmp(chain_tmp, lig[i]->chain,2) != 0 || resnumber_tmp != lig[i]->res_id) {
+        if (strcmp(chain_tmp, lig[i]->chain) != 0 || resnumber_tmp != lig[i]->res_id) {
             c_lig_mol++;
-            strncpy(chain_tmp, lig[i]->chain,2);
+            strcpy(chain_tmp, lig[i]->chain);
             resnumber_tmp = lig[i]->res_id;
             multi_nb_neigh[c_lig_mol] = 0;
             multi_nb_lig_atoms[c_lig_mol] = 0;
@@ -691,8 +692,9 @@ float count_atm_prop_vert_neigh(s_atm **lig, int nlig, s_vvertice **pvert, int n
             ntest_x += 1;
         }
     }
-    /*get only the max proportion between overlap for different lig mols*/
-    for (i = 0; i < n_lig_molecules; i++) {
+    /*get only the max proportion between overlap for different lig mols:
+      the molecules counted above, the other slots are not filled*/
+    for (i = 0; i <= c_lig_mol; i++) {
         tmp = (float) multi_nb_neigh[i] / (float) multi_nb_lig_atoms[i];
         if (tmp > max_prop) max_prop = tmp;
     }
