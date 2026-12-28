@@ -73,6 +73,12 @@ static int register_cb(void *v, vmdplugin_t *p) {
 #define M_MDP_DETECT_CLOSE { fclose(fout1); fclose(fout2); fclose(fout3); fclose(fout4); fclose(fout5); fclose(timef); }
 #define M_MDP_CHARACT_CLOSE { fclose(descfile); fclose(fout[0]); fclose(fout[1]); fclose(wantedpocket->fpdb); fclose(null); }
 
+/* Say which output file could not be opened; mdpocket then ends with an error status */
+static void output_file_error(const char *path) {
+    fprintf(stderr, "! Output file '%s' could not be opened.\n", path);
+    m_flag_error();
+}
+
 void mdpocket_detect(s_mdparams *par) {
     int i = 0, j, k;
 
@@ -137,7 +143,7 @@ void mdpocket_detect(s_mdparams *par) {
         fout4 = fopen(par->f_densiso, "w"); /*iso pdb output*/
         fout5 = fopen(par->f_appdb, "w"); /*all atom -> pocket density output on bfactors*/
         timef = fopen("time.txt", "w"); /*performance measurement output*/
-        if (fout1 && fout2 && fout3 && fout4 && fout5) {
+        if (fout1 && fout2 && fout3 && fout4 && fout5 && timef) {
           
             //mdconcat=init_md_concat();  /*alloc & init of the mdconcat structure*/
             clock_t b, e; /*for the calculation time measurements*/
@@ -152,6 +158,16 @@ void mdpocket_detect(s_mdparams *par) {
                     //printf("\navant %d\n",get_number_of_objects_in_memory());
 
                     pockets = mdprocess_pdb(cpdb, par, i + 1); /*perform pocket detection*/
+                    if (!cpdb) {
+                        /*rpdb_open and mdprocess_pdb have said so: the snapshot is skipped and not
+                          counted. The first one is needed, the densities are written on its atoms*/
+                        m_flag_error();
+                        if (i == 0) {
+                            fprintf(stderr, "! mdpocket cannot go on without the first snapshot.\n");
+                            M_MDP_DETECT_CLOSE
+                            return;
+                        }
+                    } else n_snapshots++;
                     if (pockets) {
                         if (!freqgrid) { /*first snapshot with pockets*/
                             freqgrid = init_md_grid(pockets, par); /*initialize the md grid, memory allocation*/
@@ -177,7 +193,6 @@ void mdpocket_detect(s_mdparams *par) {
                     if (DEBUG)print_number_of_objects_in_memory();
 
                 }
-                n_snapshots = par->nfiles;
             } else { /*trajectory format*/
                 //                print_number_of_objects_in_memory();
 
@@ -185,6 +200,11 @@ void mdpocket_detect(s_mdparams *par) {
                 //                                topology_pdb=rpdb_open(par->fpar->pdb_path, NULL, M_DONT_KEEP_LIG);
                 /*same ligand flag as in rpdb_read below: the trajectory holds every atom*/
                 topology_pdb = rpdb_open(par->fpar->pdb_path, NULL, M_KEEP_LIG, 0, par->fpar);
+                if (!topology_pdb) { /*rpdb_open has said why*/
+                    m_flag_error();
+                    M_MDP_DETECT_CLOSE
+                    return;
+                }
                 //                fprintf(stdout, "topology pdb : %p\n", topology_pdb);
                 //                fflush(stdout);
 
@@ -220,6 +240,7 @@ void mdpocket_detect(s_mdparams *par) {
 
                 if (!h_in) {
                     fprintf(stderr, "Error: could not open file '%s' for reading.\n", par->f_traj);
+                    m_flag_error();
                     M_MDP_DETECT_CLOSE
                     return;
                 }
@@ -243,8 +264,11 @@ void mdpocket_detect(s_mdparams *par) {
                 rc = api->read_next_timestep(h_in, inatoms, &ts_in);
                 //print_number_of_objects_in_memory();                                
                 if (rc == -1) {
-
+                    fprintf(stderr, "! No frame could be read from the trajectory file '%s'.\n", par->f_traj);
+                    m_flag_error();
                     api->close_file_read(h_in);
+                    M_MDP_DETECT_CLOSE
+                    return;
                 }
                 k = 0;
                 s_atm *cur_atom;
@@ -313,23 +337,31 @@ void mdpocket_detect(s_mdparams *par) {
             if (par->nfiles) {
                 cpdb = open_pdb_file(par->fsnapshot[0],par); /*open again the first snapshot*/
             } else cpdb = open_pdb_file(par->fpar->pdb_path,par); /*open again the first snapshot*/
+            if (!cpdb) { /*rpdb_open has said why*/
+                m_flag_error();
+                M_MDP_DETECT_CLOSE
+                return;
+            }
             rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
             project_grid_on_atoms(densgrid, cpdb);
             write_first_bfactor_density(fout5, cpdb);
             free_pdb_atoms(cpdb);
             if (par->bfact_on_all) {
                 for (i = 0; i < par->nfiles; i++) {
+                    cpdb = open_pdb_file(par->fsnapshot[i],par);
+                    if (!cpdb) continue; /*skipped above too*/
                     strcpy(pdb_code, par->fsnapshot[i]);
                     remove_ext(pdb_code);
                     remove_path(pdb_code);
                     sprintf(cf_name, "%s_out.pdb", pdb_code);
                     cf = fopen(cf_name, "w");
-                    cpdb = open_pdb_file(par->fsnapshot[i],par);
                     rpdb_read(cpdb, NULL, M_DONT_KEEP_LIG, 0,par->fpar);
                     project_grid_on_atoms(densgrid, cpdb);
-                    write_first_bfactor_density(cf, cpdb);
+                    if (cf) {
+                        write_first_bfactor_density(cf, cpdb);
+                        fclose(cf);
+                    } else output_file_error(cf_name);
                     free_pdb_atoms(cpdb);
-                    fclose(cf);
                 }
 
             }
@@ -355,18 +387,15 @@ void mdpocket_detect(s_mdparams *par) {
             if (DEBUG) print_number_of_objects_in_memory();
 
         } else {
-            /*if(! fout[0]) {
-                    fprintf(stdout, "! Output file <%s> couldn't be opened.\n",
-                                    par->f_pqr) ;
-            }
-            else */
-            for (i = 1; i < 6; i++) {
-                if (!fout1) {
-                    fprintf(stdout, "! Output file couldn't be opened.\n");
-                }
-            }
+            output_file_error(!fout1 ? par->f_freqdx : !fout2 ? par->f_densdx : !fout3 ? par->f_freqiso :
+                              !fout4 ? par->f_densiso : !fout5 ? par->f_appdb : "time.txt");
+            if (fout1) fclose(fout1);
+            if (fout2) fclose(fout2);
+            if (fout3) fclose(fout3);
+            if (fout4) fclose(fout4);
+            if (fout5) fclose(fout5);
         }
-        fclose(timef); /*close the performance measurement file handle*/
+        if (timef) fclose(timef); /*close the performance measurement file handle*/
         /*free_mdconcat(mdconcat);*/ /*should be freed by free_all*/
     }
 }
@@ -443,6 +472,15 @@ void mdpocket_characterize(s_mdparams *par) {
         descfile = fopen(par->f_desc, "w"); /*open the descriptor output file*/
         fout[0] = fopen(par->f_ppdb, "w");
         fout[1] = fopen(par->f_apdb, "w");
+        if (!descfile || !fout[0] || !fout[1]) {
+            output_file_error(!descfile ? par->f_desc : !fout[0] ? par->f_ppdb : par->f_apdb);
+            if (descfile) fclose(descfile);
+            if (fout[0]) fclose(fout[0]);
+            if (fout[1]) fclose(fout[1]);
+            fclose(wantedpocket->fpdb);
+            fclose(null);
+            return;
+        }
 
         /*print all the headers in this file*/
         fprintf(descfile, M_MDP_OUTP_HEADER);
@@ -458,9 +496,18 @@ void mdpocket_characterize(s_mdparams *par) {
                 fprintf(stdout, "<mdpocket>s %d/%d - %s:",
                         i + 1, par->nfiles, par->fsnapshot[i]);
                 fflush(stdout);
-                fprintf(fout[0], "MODEL        %d\n", i);
                 cpdb = open_pdb_file(par->fsnapshot[i],par); /*open the snapshot pdb handle*/
                 pockets = mdprocess_pdb(cpdb, par, i + 1); /*perform pocket detection on the current snapshot*/
+                if (!cpdb) {
+                    /*rpdb_open and mdprocess_pdb have said so: the snapshot is skipped.
+                      The first one is needed, the atoms of the pocket are taken from it*/
+                    m_flag_error();
+                    if (i > 0) continue;
+                    fprintf(stderr, "! mdpocket cannot go on without the first snapshot.\n");
+                    M_MDP_CHARACT_CLOSE
+                    return;
+                }
+                fprintf(fout[0], "MODEL        %d\n", i);
 
                 if (i == 0)wanted_atom_ids = get_wanted_atom_ids(cpdb, wantedpocket, &nwanted_atom_ids);
                 write_md_pocket_atoms(fout[1], wanted_atom_ids, cpdb, nwanted_atom_ids, i);
@@ -514,12 +561,21 @@ void mdpocket_characterize(s_mdparams *par) {
         } else {
 
             topology_pdb = rpdb_open(par->fpar->pdb_path, NULL, M_KEEP_LIG, 0, params); /*open the snapshot, same ligand flag as in rpdb_read*/
+            if (!topology_pdb) { /*rpdb_open has said why*/
+                m_flag_error();
+                M_MDP_CHARACT_CLOSE
+                return;
+            }
             rpdb_read(topology_pdb, NULL, M_KEEP_LIG, 0,params);
 
 
 
             if (par->fpar->topology_path[0] != 0) {
                 read_topology(par->fpar->topology_path, topology_pdb);
+            } else if (par->fpar->flag_do_grid_calculations) {
+                /*as in fpocket: the energies need the atom parameters of a topology*/
+                fprintf(stderr, "! No topology file given: the energy grids (-x) are not calculated.\n");
+                par->fpar->flag_do_grid_calculations = 0;
             }
 
             //print_number_of_objects_in_memory();
@@ -547,6 +603,7 @@ void mdpocket_characterize(s_mdparams *par) {
 
             if (!h_in) {
                 fprintf(stderr, "Error: could not open file '%s' for reading.\n", par->f_traj);
+                m_flag_error();
                 M_MDP_CHARACT_CLOSE
                 return;
             }
@@ -570,8 +627,11 @@ void mdpocket_characterize(s_mdparams *par) {
             rc = api->read_next_timestep(h_in, inatoms, &ts_in);
             //print_number_of_objects_in_memory();                                
             if (rc == -1) {
-
+                fprintf(stderr, "! No frame could be read from the trajectory file '%s'.\n", par->f_traj);
+                m_flag_error();
                 api->close_file_read(h_in);
+                M_MDP_CHARACT_CLOSE
+                return;
             }
             k = 0;
             s_atm *cur_atom;
@@ -622,11 +682,14 @@ void mdpocket_characterize(s_mdparams *par) {
                         assign_energies(pocket_elec_grid, pocket_vdw_grid, cpocket, topology_pdb);
 
                         if (k % 10 == 0) {
-                            write_grid(pocket_vdw_grid, f_out_vdwgrid);
-                            write_grid(pocket_elec_grid, f_out_elecgrid);
-
-                            fclose(f_out_vdwgrid);
-                            fclose(f_out_elecgrid);
+                            if (f_out_vdwgrid) {
+                                write_grid(pocket_vdw_grid, f_out_vdwgrid);
+                                fclose(f_out_vdwgrid);
+                            } else output_file_error(vdwgrid_path);
+                            if (f_out_elecgrid) {
+                                write_grid(pocket_elec_grid, f_out_elecgrid);
+                                fclose(f_out_elecgrid);
+                            } else output_file_error(elecgrid_path);
                         }
                     }
 
@@ -675,11 +738,15 @@ void mdpocket_characterize(s_mdparams *par) {
                 elec_file = fopen(par->f_elec, "w");
                 vdw_file = fopen(par->f_vdw, "w");
 
-                write_grid(pocket_vdw_grid, vdw_file);
-                fclose(vdw_file);
+                if (vdw_file) {
+                    write_grid(pocket_vdw_grid, vdw_file);
+                    fclose(vdw_file);
+                } else output_file_error(par->f_vdw);
 
-                write_grid(pocket_elec_grid, elec_file);
-                fclose(elec_file);
+                if (elec_file) {
+                    write_grid(pocket_elec_grid, elec_file);
+                    fclose(elec_file);
+                } else output_file_error(par->f_elec);
 
             }
 
