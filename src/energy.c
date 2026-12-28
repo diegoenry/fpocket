@@ -292,41 +292,18 @@ void assign_mean_energies(s_grid *g,int devider){
 void get_atoms_in_near_grid_points(float pos[3], s_pdb_grid *g, int *n_atoms, s_atm **atom_ids) {
     int xidx, yidx, zidx;
 
-    int sxidx, syidx, szidx; /*indices nearby xidx,yidx,zidx that are within M_MDP_CUBE_SIDE of this point*/
-    int sxi = 0, syi = 0, szi = 0;
-    int s = 1;
+    int sxidx, syidx, szidx; /*indices of the cells around xidx,yidx,zidx*/
     xidx = (int) roundf((pos[0] - g->origin[0]) / g->resolution); /*calculate the nearest grid point internal coordinates*/
     yidx = (int) roundf((pos[1] - g->origin[1]) / g->resolution);
     zidx = (int) roundf((pos[2] - g->origin[2]) / g->resolution);
 
-    add_atom_ids_from_grid_point(atom_ids, n_atoms, g->atom_ptr[xidx][yidx][zidx].latoms, g->atom_ptr[xidx][yidx][zidx].natoms);
-    
-    /*if (xidx > 1 && xidx < (g->nx - 1)) add_atom_ids_from_grid_point(atom_ids, n_atoms, g->atom_ptr[xidx + 1][yidx][zidx].latoms, g->atom_ptr[xidx + 1][yidx][zidx].natoms);
-    if (yidx > 1 && yidx < (g->ny - 1)) add_atom_ids_from_grid_point(atom_ids, n_atoms, g->atom_ptr[xidx][yidx + 1][zidx].latoms, g->atom_ptr[xidx][yidx + 1][zidx].natoms);
-    if (zidx > 1 && zidx < (g->nz - 1)) add_atom_ids_from_grid_point(atom_ids, n_atoms, g->atom_ptr[xidx][yidx][zidx + 1].latoms, g->atom_ptr[xidx][yidx][zidx + 1].natoms);
-    //return(NULL);*/
-
-    for (sxi = -s; sxi <= s; sxi++) {
-        for (syi = -s; syi <= s; syi++) {
-            for (szi = -s; szi <= s; szi++) {
-                /*check if we are not on the point xidx,yidx, zidx....the square sum is just a little trick*/
-                if ((sxi * sxi + syi * syi + szi * szi) != 0) {
-                    /*next we have to check in a discrete manner if we can include a new grid point or not.*/
-                    if (sxi < 0) sxidx = (int) ceil(((float) sxi + pos[0] - g->origin[0]) / g->resolution);
-                    else if (sxi > 0) sxidx = (int) floor(((float) sxi + pos[0] - g->origin[0]) / g->resolution);
-                    else if (sxi == 0) sxidx = xidx;
-                    if (syi < 0) syidx = (int) ceil(((float) syi + pos[1] - g->origin[1]) / g->resolution);
-                    else if (syi > 0) syidx = (int) floor(((float) syi + pos[1] - g->origin[1]) / g->resolution);
-                    else if (syi == 0) syidx = yidx;
-                    if (szi < 0) szidx = (int) ceil(((float) szi + pos[2] - g->origin[2]) / g->resolution);
-                    else if (szi > 0) szidx = (int) floor(((float) szi + pos[2] - g->origin[2]) / g->resolution);
-                    else if (szi == 0) szidx = zidx;
-                    /*double check if we are not on the already incremented grid point*/
-                    if (((sxidx != xidx) || (syidx != yidx) || (szidx != zidx))
-                            && (sxidx >= 0 && syidx >= 0 && szidx >= 0 && sxidx < (g->nx-1) && syidx < (g->ny-1) && szidx < (g->nz-1))) {
-                        add_atom_ids_from_grid_point(atom_ids, n_atoms, g->atom_ptr[sxidx][syidx][szidx].latoms, g->atom_ptr[sxidx][syidx][szidx].natoms);
-
-                    } /*added condition if grid value already set, do not update, to better density measurements and match drug score*/
+    /*the cell of the point and its 26 neighbours, each of them once: every atom within one cell side
+      of the point is collected, and no atom twice. Atoms further away are collected or not depending on their cell.*/
+    for (sxidx = xidx - 1; sxidx <= xidx + 1; sxidx++) {
+        for (syidx = yidx - 1; syidx <= yidx + 1; syidx++) {
+            for (szidx = zidx - 1; szidx <= zidx + 1; szidx++) {
+                if (sxidx >= 0 && syidx >= 0 && szidx >= 0 && sxidx < g->nx && syidx < g->ny && szidx < g->nz) {
+                    add_atom_ids_from_grid_point(atom_ids, n_atoms, g->atom_ptr[sxidx][syidx][szidx].latoms, g->atom_ptr[sxidx][syidx][szidx].natoms);
                 }
             }
         }

@@ -1,7 +1,12 @@
 """The table of force field atom types was read with one row too few. For the
 energy grids (-x), a carbon type that has no row of its own (CA, ...) and
 "C*" itself got the parameters of nitrogen, and a nitrogen type that has no
-row of its own (NA, ...) got those of the lone pair: no van der Waals term."""
+row of its own (NA, ...) got those of the lone pair: no van der Waals term.
+
+The atoms around a grid point were collected from cells of the atom grid
+that were visited up to 9 times or not at all: the energy of an atom 3 A
+away was added up to 9 times, or left out."""
+import math
 import os
 import shutil
 import subprocess
@@ -13,10 +18,10 @@ FPOCKET = os.path.join(REPO, "bin", "fpocket")
 SAMPLE = os.path.join(REPO, "data", "sample")
 
 
-def write_prmtop(path, natoms, atom_type):
+def write_prmtop(path, atom_types):
     """A minimal Amber topology (no bonds) that the molfile parm7 plugin reads:
-    natoms atoms of one type, all with the same charge. No topology file
-    exists in the repository."""
+    one atom for each type of the list, all with the same charge. No topology
+    file exists in the repository."""
     def section(name, fmt, values, per_line, conv):
         out = ["%%FLAG %-74s" % name, "%%FORMAT(%s)" % fmt]
         for i in range(0, len(values), per_line):
@@ -32,6 +37,7 @@ def write_prmtop(path, natoms, atom_type):
     def label(v):
         return "%-4s" % v
 
+    natoms = len(atom_types)
     pointers = [0] * 31
     pointers[0] = natoms   # NATOM
     pointers[1] = 1        # NTYPES
@@ -50,7 +56,7 @@ def write_prmtop(path, natoms, atom_type):
     lines += section("NONBONDED_PARM_INDEX", "10I8", [1], 10, integer)
     lines += section("RESIDUE_LABEL", "20a4", ["MOL"], 20, label)
     lines += section("RESIDUE_POINTER", "10I8", [1], 10, integer)
-    lines += section("AMBER_ATOM_TYPE", "20a4", [atom_type] * natoms, 20, label)
+    lines += section("AMBER_ATOM_TYPE", "20a4", atom_types, 20, label)
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -68,7 +74,7 @@ def vdw_grid(tmp_path_factory):
         if atom_type not in grids:
             work = tmp_path_factory.mktemp("grid")
             shutil.copy(pdb, str(work))
-            write_prmtop(str(work / "top.prmtop"), natoms, atom_type)
+            write_prmtop(str(work / "top.prmtop"), [atom_type] * natoms)
             # -i 80: the largest pocket only, the grids are slow to compute
             result = subprocess.run([FPOCKET, "-f", "1UYD.pdb", "-x", "-y", "top.prmtop", "-i", "80"],
                                     cwd=str(work), capture_output=True, timeout=600)
@@ -104,3 +110,66 @@ def test_carbon_type_gets_the_carbon_parameters(vdw_grid, atom_type):
 
 def test_nitrogen_type_without_a_row_gets_the_nitrogen_parameters(vdw_grid):
     assert_same_parameters(vdw_grid, "NA", "N")
+
+
+def test_atom_near_a_grid_point_is_counted_once(tmp_path):
+    """Only one atom of the topology has a van der Waals term: CB of PHE 138,
+    which lines the largest pocket of 1UYD, has type C. Every other atom is a
+    lone pair (LP, well depth 0), which adds nothing beyond its clash
+    distance. Between 3 and 4 A of that atom the grid then holds the energy
+    of the probe with that atom alone, computed here from the distance with
+    the formula of set_energies_to_grid_point."""
+    shutil.copy(os.path.join(SAMPLE, "1UYD.pdb"), str(tmp_path))
+    atoms = [line for line in open(os.path.join(SAMPLE, "1UYD.pdb"))
+             if line.startswith(("ATOM", "HETATM"))]
+    (carbon,) = [i for i, line in enumerate(atoms) if line[12:26] == " CB  PHE A 138"]
+    position = [float(atoms[carbon][column:column + 8]) for column in (30, 38, 46)]
+    write_prmtop(str(tmp_path / "top.prmtop"),
+                 ["C" if i == carbon else "LP" for i in range(len(atoms))])
+    result = subprocess.run([FPOCKET, "-f", "1UYD.pdb", "-x", "-y", "top.prmtop", "-i", "80"],
+                            cwd=str(tmp_path), capture_output=True, timeout=600)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+
+    with open(str(tmp_path / "1UYD_out" / "pockets" / "pocket_1_vdw.dx")) as f:
+        header, data = f.read().split("data follows")
+    header = header.split("\n")
+    nx, ny, nz = [int(v) for v in header[1].split()[-3:]]
+    origin = [float(v) for v in header[2].split()[1:]]
+    step = float(header[3].split()[1])
+    values = [float(v) for v in data.split()]
+    assert len(values) == nx * ny * nz
+
+    # Lennard-Jones energy of the probe (a carbon: radius 1.908, well depth
+    # 0.086) with an atom of type C (the same), Boltzmann weighted at 310 K
+    sigma = math.sqrt((1.908 + 1.4) * 1.908)
+    epsilon = math.sqrt(0.086 * 0.086)
+    kt = 0.0019872041 * 310
+
+    def energy(d):
+        lj = 4.0 * epsilon * ((sigma / d) ** 12 - (sigma / d) ** 6)
+        return lj * math.exp(-lj / kt)
+
+    checked, missed, repeated, worst = 0, 0, 0, None
+    for n, value in enumerate(values):  # x is the outer loop of the file, z the inner one
+        point = [origin[0] + step * (n // (ny * nz)),
+                 origin[1] + step * (n // nz % ny),
+                 origin[2] + step * (n % nz)]
+        d = math.dist(point, position)
+        # Between 3 and 4 A the energy goes from -0.088 to -0.020: far above
+        # the rounding of the file (3 decimals for the values, 2 for the
+        # origin). A value above 50 is a clash: another atom is within 1.4 A.
+        if 3.0 <= d <= 4.0 and value < 50.0:
+            checked += 1
+            expected = -0.001 + energy(d)  # the grid starts at -0.001
+            if abs(value - expected) > 0.005:
+                if abs(value + 0.001) <= 0.005:
+                    missed += 1
+                else:
+                    repeated += 1
+                if worst is None or abs(value - expected) > abs(worst[1] - worst[2]):
+                    worst = (d, value, expected)
+    assert checked > 0, "no grid point between 3 and 4 A of the atom"
+    assert missed + repeated == 0, (
+        "of the %d grid points between 3 and 4 A of the atom, %d do not hold its energy at all "
+        "and %d hold another value, for example %.3f instead of %.3f at %.2f A"
+        % (checked, missed, repeated, worst[1], worst[2], worst[0]))
