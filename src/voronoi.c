@@ -156,9 +156,8 @@ s_lst_vvertice *load_vvertices(s_pdb *pdb, s_fparams *params, float xshift, floa
         rewind(fvoro);
 
         // int status = system("qvoronoi p i Pp Fn < voro_tmp.dat > voro.tmp") ;
-        run_qvoronoi(fvoro, ftmp);
+        int status = run_qvoronoi(fvoro, ftmp);
         fflush(ftmp);
-        int status = M_VORONOI_SUCCESS;
 
         if (status == M_VORONOI_SUCCESS)
         {
@@ -177,6 +176,14 @@ s_lst_vvertice *load_vvertices(s_pdb *pdb, s_fparams *params, float xshift, floa
         fclose(ftmp);
         remove(tmpn1); /* each replica has its own scratch files */
         remove(tmpn2);
+        if (status != M_VORONOI_SUCCESS)
+        {
+            /* qhull has printed why (flat or degenerate input...) */
+            fprintf(stderr, "! The Voronoi tessellation failed (qhull status %d).\n", status);
+            m_flag_error();
+            free_vert_lst(lvvert);
+            return NULL;
+        }
         // else {
         //     my_free(lvvert) ;
         //    lvvert = NULL ;

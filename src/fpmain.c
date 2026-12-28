@@ -249,7 +249,10 @@ void process_pdb(char *pdbname, s_fparams *params)
                 }
         }
         else {
+                /* Not fatal: the other structures of a list are still
+                   processed, and main returns a failure status at the end */
                 fprintf(stderr, "! Structure reading failed!\n");
-                exit( EXIT_FAILURE );
+                m_flag_error();
+                free_pdb_atoms(pdb_w_lig); /* opened alone when the file only holds HETATM */
         }
 }

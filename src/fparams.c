@@ -687,6 +687,8 @@ s_fparams *get_fpocket_args(int nargs, char **args)
     if (par->xpocket_n > 0 && par->xlig_resnumber > -1)
     {
         fprintf(stderr, "\n\033[1mERROR:\033[0m you specified an explicit ligand (-r) AND an explicit pocke (-P) in the same fpocket run. This is currently not allowed, please use either the one or the other.\n\n");
+        m_flag_error();
+        free_fparams(par);
         return NULL;
     }
     return (par);
