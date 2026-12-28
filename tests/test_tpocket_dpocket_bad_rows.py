@@ -1,7 +1,9 @@
 """Bad rows in the lists of dpocket and tpocket. tpocket crashed on a holo file
 without protein atoms. Each skipped row left two or three files open, so that
-after enough of them the valid rows could not be opened any more."""
+after enough of them the valid rows could not be opened any more. tpocket wrote
+"nan" statistics when a ratio or a mean had nothing to average."""
 import os
+import re
 import resource
 import shutil
 import subprocess
@@ -29,6 +31,9 @@ def write_inputs(tmp_path):
     # too few atoms for a pocket search
     (tmp_path / "three.pdb").write_text("".join(protein[:3] + ligand))
     (tmp_path / "empty.pdb").write_text("")
+    # the ligand 500 A away from the protein: no pocket is near it
+    moved = [l[:30] + "%8.3f" % (float(l[30:38]) + 500.0) + l[38:] for l in ligand]
+    (tmp_path / "far.pdb").write_text("".join(protein + moved))
 
 
 def run(tmp_path, program, flag, rows, max_open_files=None):
@@ -104,3 +109,33 @@ def test_tpocket_keeps_no_file_open_for_a_skipped_row(tmp_path, bad_row):
     assert rows[-1]["LIG"] == "PU8" and int(rows[-1]["NB_PCK"]) > 0, (
         "the valid row after %d skipped rows failed:\n%s"
         % (BAD_ROWS, result.stderr.decode(errors="replace")[-300:]))
+
+
+# ----- statistics over zero sets -----
+
+def general_statistics(tmp_path):
+    """The text of stats_g.txt, checked for "nan" and "inf" like stats_p.txt."""
+    for name in ("stats_p.txt", "stats_g.txt"):
+        assert (tmp_path / name).exists(), "%s was not written" % name
+        text = (tmp_path / name).read_text()
+        bad = [l for l in text.splitlines() if re.search(r"\b(nan|inf)\b", l, re.I)]
+        assert not bad, "%d lines of %s have nan or inf, the first is %r" % (len(bad), name, bad[0])
+    return text
+
+
+def test_tpocket_statistics_have_no_nan_when_no_set_succeeds(tmp_path):
+    run(tmp_path, TPOCKET, "-L", [("1UYD.pdb", "1UYD.pdb", "XXX")])
+    general = general_statistics(tmp_path)
+    # a ratio and a mean over zero sets are written as 0
+    assert re.search(r"Rank <= +1 +:\s*(\S+)", general).group(1) == "0.00"
+    assert re.search(r"Mean distance +: +(\S+)", general).group(1) == "0.00"
+
+
+def test_tpocket_means_have_no_nan_when_no_set_meets_a_criterion(tmp_path):
+    run(tmp_path, TPOCKET, "-L", [("1UYD.pdb", "far.pdb", "PU8")])
+    (row,) = table(tmp_path / "stats_p.txt")
+    # the set succeeds, but none of its pockets is found for any criterion
+    assert int(row["NB_PCK"]) > 0
+    assert [row["POS%d" % c] for c in range(1, 7)] == ["0"] * 6
+    general = general_statistics(tmp_path)
+    assert re.search(r"Mean distance +: +(\S+)", general).group(1) == "0.00"

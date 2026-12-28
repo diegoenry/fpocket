@@ -163,25 +163,33 @@ void test_fpocket(s_tparams *par)
 			}
 		}
 
-		mean_ov1 /= (float) n1 ; mean_ovr1 /= (float) n1 ;
-		mean_ov2 /= (float) n2 ; mean_ovr2 /= (float) n2 ;
+		/* A mean over no set stays 0: the division would write nan */
+		if(n1 > 0) { mean_ov1 /= (float) n1 ; mean_ovr1 /= (float) n1 ; }
+		if(n2 > 0) { mean_ov2 /= (float) n2 ; mean_ovr2 /= (float) n2 ; }
 
-		mean_dst /= (float) n3 ; mean_ovr3 /= (float) n3 ;
-		mean_pvol3 /= (float) n3 ;
-		mean_nbatm3 /= (float) n3 ;
+		if(n3 > 0) {
+			mean_dst /= (float) n3 ; mean_ovr3 /= (float) n3 ;
+			mean_pvol3 /= (float) n3 ;
+			mean_nbatm3 /= (float) n3 ;
+		}
 
-		mean_ov4 /= (float) n4 ; mean_ovr4 /= (float) n4 ;
-		mean_ov5 /= (float) n5 ; mean_ovr5 /= (float) n5 ;
+		if(n4 > 0) { mean_ov4 /= (float) n4 ; mean_ovr4 /= (float) n4 ; }
+		if(n5 > 0) { mean_ov5 /= (float) n5 ; mean_ovr5 /= (float) n5 ; }
 		
-		mean_ovr6 /= (float) n6 ;
-		mean_pvol6 /= (float) n6 ;
-		mean_nbatm6 /= (float) n6 ;
+		if(n6 > 0) {
+			mean_ovr6 /= (float) n6 ;
+			mean_pvol6 /= (float) n6 ;
+			mean_nbatm6 /= (float) n6 ;
+		}
 
 		if(N > 0) mean_lvol /= (float) N ;
 
 		fclose(fp) ;
 	}
 	else fprintf(stdout, "The file %s could not be opened\n", par->p_output) ;
+
+	/* No successful set: the ratios below are written as 0, not as 0/0 */
+	if(N == 0) N = 1 ;
 
 	/* Printing global statistics */
 	FILE *fg = fopen(par->g_output, "w") ;
