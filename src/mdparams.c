@@ -130,6 +130,7 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
     int traj_file_defined = 0, traj_format_defined = 0, traj_topology_defined = 0, traj_topology_format_defined = 0;
 
     char *str_list_file = NULL;
+    const char *too_long = NULL; /* option whose value does not fit in its buffer */
     /* fpocket's parser only gets what is not an option of mdpocket itself:
        several letters have another meaning there (-a takes an argument and
        defines a ligand chain, -P an explicit pocket, -w the write mode). */
@@ -209,6 +210,7 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
         switch (c) {
             case M_MDPAR_TRAJECTORY:
 //                printf("option -t with value `%s'\n", optarg);
+                if (strlen(optarg) >= M_MAX_FILE_NAME_LENGTH) { too_long = M_MDPAR_LONG_TRAJECTORY; break; }
                 status++;
                 par->flag_MD = 1;
                 strcpy(par->f_traj, optarg);
@@ -216,12 +218,14 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
                 break;
             case M_MDPAR_TRAJECTORY_FORMAT:
 //                printf("option -O with value `%s'\n", optarg);
+                if (strlen(optarg) >= M_MAX_FORMAT_NAME_LENGTH) { too_long = M_MDPAR_LONG_TRAJECTORY_FORMAT; break; }
                 strcpy(par->traj_format, optarg);
                 traj_format_defined++;
                 status++;
                 break;
             case M_MDPAR_TOPOLOGY_FILE:
 //                printf("option -P with value `%s'\n", optarg);
+                if (strlen(optarg) >= M_MAX_FILE_NAME_LENGTH) { too_long = M_MDPAR_LONG_TOPOLOGY_FILE; break; }
                 strcpy(par->f_topo, optarg);
                 strcpy(par->fpar->topology_path, optarg);
                 status++;
@@ -229,12 +233,14 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
                 break;
             case M_MDPAR_TOPOLOGY_FORMAT:
 //                printf("option -T with value `%s'\n", optarg);
+                if (strlen(optarg) >= M_MAX_FORMAT_NAME_LENGTH) { too_long = M_MDPAR_LONG_TOPOLOGY_FORMAT; break; }
                 strcpy(par->topo_format, optarg);
                 traj_topology_format_defined++;
                 status++;
                 break;
 
             case M_PAR_TOPOLOGY:
+                if (strlen(optarg) >= M_MAX_PDB_NAME_LEN) { too_long = M_MDPAR_LONG_TOPOLOGY_FILE; break; }
                 strcpy(par->fpar->topology_path, optarg);
                 traj_topology_defined++;
                 break;
@@ -247,6 +253,8 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
                 break;
 
             case M_MDPAR_OUTPUT_FILE:
+                /* the longest of the names below must fit */
+                if (strlen(optarg) + strlen("_all_atom_pdensities.pdb") >= M_MAX_FILE_NAME_LENGTH) { too_long = M_MDPAR_LONG_OUTPUT_FILE; break; }
                 sprintf(par->f_pqr, "%s.pqr", optarg);
                 sprintf(par->f_freqdx, "%s_freq.dx", optarg);
                 sprintf(par->f_densdx, "%s_dens.dx", optarg);
@@ -262,6 +270,7 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
                 break;
 
             case M_MDPAR_INPUT_FILE2:
+                if (strlen(optarg) >= M_MAX_PDB_NAME_LEN) { too_long = M_MDPAR_LONG_INPUT_FILE2; break; }
                 strcpy(par->fwantedpocket, optarg);
                 break;
 
@@ -273,6 +282,14 @@ s_mdparams* get_mdpocket_args(int nargs, char **args) {
                 par->bfact_on_all = 1;
                 break;
         }
+    }
+
+    if (too_long) {
+        fprintf(stderr, "! The value given for --%s is too long.\n", too_long);
+        m_flag_error();
+        free_mdparams(par);
+        print_mdpocket_usage(stdout);
+        return NULL;
     }
     
     if (status == 0) {
