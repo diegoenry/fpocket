@@ -133,8 +133,9 @@ MDPOBJ = $(PATH_OBJ)mdpmain.o $(PATH_OBJ)mdpocket.o $(PATH_OBJ)mdpbase.o $(PATH_
 $(PATH_QHULL)%.o: $(PATH_QHULL)%.c
 	$(CCQHULL) $(QCFLAGS) -c $< -o $@
 
+# -MMD -MP: write obj/%.d, the headers each object depends on (included below)
 $(PATH_OBJ)%.o: $(PATH_SRC)%.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 	
 $(PATH_OBJ)%.o: $(PATH_SRC)%.cpp
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -180,7 +181,7 @@ check test:
 
 clean:
 	rm -f $(PATH_QHULL)*.o
-	rm -f $(PATH_OBJ)*.o
+	rm -f $(PATH_OBJ)*.o $(PATH_OBJ)*.d
 	rm -f $(PATH_BIN)$(FPOCKET)
 	rm -f $(PATH_BIN)$(TPOCKET)
 	rm -f $(PATH_BIN)$(DPOCKET)
@@ -194,3 +195,6 @@ uninstall:
 	rm -f $(PATH_BIN)$(MDPOCKET) $(BINDIR)$(MDPOCKET)
 	rm -f $(MANDIR)fpocket.8 $(MANDIR)tpocket.8 $(MANDIR)dpocket.8
 	
+
+# Header dependencies written by the compiler (none before the first build)
+-include $(wildcard $(PATH_OBJ)*.d)
