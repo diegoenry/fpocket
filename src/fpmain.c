@@ -196,7 +196,9 @@ void process_pdb(char *pdbname, s_fparams *params)
                 // rpdb_read(pdb_w_lig, NULL, M_KEEP_LIG, params->model_number, params);
 
                 //                        fprintf(stdout,"Init coordinate grid\n");
-                create_coord_grid(pdb);
+                /* only the energy grids read it (see search_pocket) */
+                if (params->flag_do_grid_calculations && params->topology_path[0])
+                        create_coord_grid(pdb);
                 //                        fprintf(stdout,"Done initing coordinate grid\n");
 
                 /*free_pdb_atoms(pdb);
