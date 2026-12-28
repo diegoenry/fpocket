@@ -92,6 +92,22 @@ c_lst_pockets *search_pocket(s_pdb *pdb, s_fparams *params, s_pdb *pdb_w_lig)
         return NULL;
     }
 
+    /* The same for an explicit pocket (-P): a residue list that matches no
+       atom (a wrong chain name or residue number) leaves no pocket at all */
+    if (params->fpocket_running && params->xpocket_n > 0)
+    {
+        int i;
+        for (i = 0; i < pdb->natoms && !atom_in_explicit_pocket(pdb->latoms + i, params); i++)
+            ;
+        if (i == pdb->natoms)
+        {
+            fprintf(stderr, "! None of the residues given with -%c was found in the structure: check their numbers and chain names.\n",
+                    M_PAR_CUSTOM_POCKET);
+            m_flag_error();
+            return NULL;
+        }
+    }
+
     s_lst_vvertice *lvert = load_vvertices(pdb, params, 0.0, 0.0, 0.0);
     if (lvert == NULL)
         return NULL; /* load_vvertices already reported why */
