@@ -236,6 +236,7 @@ s_pdb *open_mmcif(char *fpath, const char *ligan, const int keep_lig, int model_
     pdb = (s_pdb *)my_malloc(sizeof(s_pdb));
     ;
     pdb->n_xlig_atoms = 0;
+    pdb->grid = NULL;
     pdb->xlig_x = NULL;
     pdb->xlig_y = NULL;
     pdb->xlig_z = NULL;

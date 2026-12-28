@@ -60,6 +60,7 @@ typedef struct s_atom_ptr_list{
 
 typedef struct s_pdb_grid{
     s_atom_ptr_list ***atom_ptr;    /**< values of the md grid (i.e. number of alpha spheres nearby*/
+    s_atm **latoms;         /**< the atoms of all the cells: each cell has its part of this array*/
     float *origin;          /**< origin of the grid (3 positons, xyz)*/
     int nx,ny,nz;           /**< gridsize at the x, y, z axis*/
     float resolution;       /**< resolution of the grid; in general 1A*/
@@ -164,8 +165,9 @@ int get_number_of_h_atoms(s_pdb *pdb);
 
 void free_pdb_atoms(s_pdb *pdb) ;
 s_min_max_coords *float_get_min_max_from_pdb(s_pdb *pdb);
-void init_coord_grid(s_pdb *pdb);
-void create_coord_grid(s_pdb *pdb);
+int pdb_coords_are_finite(s_pdb *pdb);
+int init_coord_grid(s_pdb *pdb);
+int create_coord_grid(s_pdb *pdb);
 void fill_coord_grid(s_pdb *pdb);
 // s_atom_ptr_list *init_atom_ptr_list(void);
 

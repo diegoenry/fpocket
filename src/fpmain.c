@@ -178,6 +178,14 @@ void process_pdb(char *pdbname, s_fparams *params)
                 read_file_format(pdb, NULL, M_DONT_KEEP_LIG, params->model_number, params);
                 read_file_format(pdb_w_lig, NULL, M_KEEP_LIG, params->model_number, params);
 
+                /* nan or inf: qhull fails on such an atom. Skip this structure */
+                if (!pdb_coords_are_finite(pdb))
+                {
+                        free_pdb_atoms(pdb);
+                        free_pdb_atoms(pdb_w_lig);
+                        return;
+                }
+
                 /* The topology is read once the atoms are: reading the
                    structure resets the force field parameters of each atom */
                 if (params->topology_path[0] != 0)
@@ -196,7 +204,14 @@ void process_pdb(char *pdbname, s_fparams *params)
                 // rpdb_read(pdb_w_lig, NULL, M_KEEP_LIG, params->model_number, params);
 
                 //                        fprintf(stdout,"Init coordinate grid\n");
-                create_coord_grid(pdb);
+                /* only the energy grids read it (see search_pocket) */
+                if (params->flag_do_grid_calculations && params->topology_path[0] && !create_coord_grid(pdb))
+                {
+                        /* refused, with a message: skip this structure */
+                        free_pdb_atoms(pdb);
+                        free_pdb_atoms(pdb_w_lig);
+                        return;
+                }
                 //                        fprintf(stdout,"Done initing coordinate grid\n");
 
                 /*free_pdb_atoms(pdb);
