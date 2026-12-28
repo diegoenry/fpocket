@@ -15,9 +15,7 @@ static int register_cb(void *v, vmdplugin_t *p) {
 }
 
 
-static const short n_mm_atom_type=35;
-
-static const s_mm_atom_type_a mm_atom_type_ST[36] ={
+static const s_mm_atom_type_a mm_atom_type_ST[] ={
     // Generic type VdWradius Well depth parm 99SBildn parameters
     { "C", 1.908, 0.086},
     { "C3", 1.9080, 0.1094},
@@ -57,6 +55,9 @@ static const s_mm_atom_type_a mm_atom_type_ST[36] ={
     {"C*", 1.9080, 0.0860}      //keep C* always as last element !
     
 };
+
+/* counted from the table: get_ff_type falls back to its last two rows */
+static const short n_mm_atom_type=sizeof(mm_atom_type_ST)/sizeof(mm_atom_type_ST[0]);
 
 
 short get_ff_type(char *atom_type){
