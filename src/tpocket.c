@@ -442,8 +442,9 @@ int test_set(s_tparams *par, int i, float ddata [][M_NDDATA], int idata [][M_NID
 	strcpy(par->fpar->pdb_path, fa) ;
 	s_pdb *apdb = open_file_format(fa, lig, M_DONT_KEEP_LIG, 0,par->fpar);
 	
-	/* Check that both pdb files are opened */
-	if(! apdb || !cpdb) {
+	/* Check that both pdb files are opened. The holo file without its ligand
+	   is not opened when the file holds nothing but the ligand. */
+	if(! apdb || !cpdb || !cpdb_nolig) {
 		fprintf(stderr, "!! PDB loading failed for %s-%s ligand %s... %p %p\n", 
 						fc, fa, lig, apdb, cpdb) ;
 		if(cpdb) free_pdb_atoms(cpdb) ;
