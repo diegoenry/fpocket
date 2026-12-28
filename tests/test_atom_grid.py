@@ -3,12 +3,16 @@ structure, although only the energy grids (-x with a topology) read it. One
 atom 500 A away from the others made a run need 126 MB instead of 11, and a
 list of structures (-F) kept the grid of every structure in memory. A
 coordinate "nan" or "inf" in an mmCIF file was used as an index of that grid:
-fpocket ended on a qhull error with exit status 0, or crashed."""
+fpocket ended on a qhull error with exit status 0, or crashed. For the energy
+grids, the grid had no size limit (1 GB for an atom 1150 A away, a crash for a
+coordinate "1e30") and was not freed."""
 import os
 import shutil
 import subprocess
 
 import pytest
+
+from test_issue_229 import write_prmtop
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPOCKET = os.path.join(REPO, "bin", "fpocket")
@@ -22,14 +26,23 @@ memory_is_measured = pytest.mark.skipif(
            "the peak memory of the process does not show what fpocket allocates")
 
 
-def run(tmp_path, *args):
+def run(tmp_path, *args, timeout=REFUSAL_TIMEOUT):
     """Run fpocket in tmp_path. A structure is refused at once: a run that
     does not finish (in the grid, without the check) fails the test."""
     try:
         return subprocess.run([FPOCKET] + list(args), cwd=str(tmp_path),
-                              capture_output=True, timeout=REFUSAL_TIMEOUT)
+                              capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        pytest.fail("fpocket %s was still running after %d s" % (" ".join(args), REFUSAL_TIMEOUT))
+        pytest.fail("fpocket %s was still running after %d s" % (" ".join(args), timeout))
+
+
+def run_energy_grids(tmp_path, name, timeout=REFUSAL_TIMEOUT):
+    """Run fpocket -x on tmp_path/name, with a topology written for its atoms.
+    -i 80 keeps the largest pockets only: the energy grids are slow."""
+    with open(tmp_path / name) as f:
+        natoms = sum(1 for line in f if line.startswith(("ATOM", "HETATM")))
+    write_prmtop(str(tmp_path / "top.prmtop"), natoms)
+    return run(tmp_path, "-f", name, "-x", "-y", "top.prmtop", "-i", "80", timeout=timeout)
 
 
 def assert_refused(result, message):
@@ -128,3 +141,36 @@ def test_rest_of_a_list_is_processed_after_a_refused_structure(tmp_path):
     assert_refused(result, "not a finite number")
     assert not (tmp_path / "bad_out").exists()
     assert n_pockets(tmp_path / "1UYD_out") > 1
+
+
+def test_energy_grids_refuse_a_box_too_large_for_the_atom_grid(tmp_path):
+    # a box of about 1160 A on each side: 18 million cells, the limit is 16.8
+    write_pdb_with_atom_at(tmp_path, "far.pdb", 1150.0, 1150.0, 1150.0)
+    result = run_energy_grids(tmp_path, "far.pdb")
+    assert_refused(result, "too large for the atom grid")
+    assert not (tmp_path / "far_out").exists()
+
+
+def test_energy_grids_refuse_a_huge_coordinate_in_mmcif(tmp_path):
+    write_cif_with_cartn_x(tmp_path, "huge.cif", "1e30")
+    result = run_energy_grids(tmp_path, "huge.cif")
+    assert_refused(result, "too large for the atom grid")
+    assert not (tmp_path / "huge_out").exists()
+
+
+def test_energy_grids_are_written_with_an_atom_far_away_on_one_axis(tmp_path):
+    # a long and thin box, 2 million cells: it is not refused
+    write_pdb_with_atom_at(tmp_path, "far.pdb", 5000.0, 15.0, 20.0)
+    result = run_energy_grids(tmp_path, "far.pdb", timeout=600)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-3000:]
+    # the van der Waals grid of pocket 1 is made from the atoms that the grid
+    # of atoms gives around each of its points
+    values = []
+    with open(tmp_path / "far_out" / "pockets" / "pocket_1_vdw.dx") as f:
+        for line in f:
+            try:
+                values += [float(v) for v in line.split()]
+            except ValueError:
+                pass  # header and footer lines
+    assert any(v != 0.0 for v in values)
+    assert (tmp_path / "far_out" / "pockets" / "pocket_1_elec.dx").stat().st_size > 0

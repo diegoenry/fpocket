@@ -209,54 +209,81 @@ int pdb_coords_are_finite(s_pdb *pdb)
     return 1;
 }
 
-void create_coord_grid(s_pdb *pdb)
+/* Largest grid of atoms that is built: 256 cells of 5 A on each side, the
+   box of a structure 1125 A wide in the three directions (wider if it is
+   thinner in another one). Ribosomes are about 300 A wide and the largest
+   virus capsids about 1000 A; a larger box comes from an atom far away from
+   the others. The cells of such a grid take 256 MB. Only the energy grids
+   need this grid: other runs have no such limit. */
+#define M_MAX_GRID_CELLS (256 * 256 * 256)
+
+/* Returns 1 if the grid was created, 0 if the structure was refused. */
+int create_coord_grid(s_pdb *pdb)
 {
-    init_coord_grid(pdb);
+    if (!init_coord_grid(pdb))
+        return 0;
     fill_coord_grid(pdb);
+    return 1;
 }
 
 void fill_coord_grid(s_pdb *pdb)
 {
     int xidx = 0, yidx = 0, zidx = 0; /*direct indices of the positions in the grid*/
     float vx, vy, vz;
-    int i = 0;
+    int i = 0, pass;
     s_pdb_grid *g = pdb->grid;
     s_atom_ptr_list *cell = NULL;
+    s_atm **next = g->latoms; /*the part of g->latoms of the next cell*/
     /*loop over all heavy atoms, CALCULATE their grid cell and append them to it*/
     /*important : no distance calculations are done here, thus this routine is very fast*/
-    for (i = 0; i < pdb->natoms; i++)
+    /* The first pass counts the atoms of each cell. The second one gives a
+       cell its part of g->latoms when its first atom comes, and fills it:
+       a crowded cell (overlapping or alternate atoms, several models...)
+       never drops atoms or overflows. */
+    for (pass = 0; pass < 2; pass++)
     {
-        if (strcmp(pdb->latoms[i].symbol, "H") != 0)
+        for (i = 0; i < pdb->natoms; i++)
         {
-            vx = pdb->latoms[i].x;
-            vy = pdb->latoms[i].y;
-            vz = pdb->latoms[i].z;
-
-            xidx = (int)roundf((vx - g->origin[0]) / g->resolution); /*calculate the nearest grid point internal coordinates*/
-            yidx = (int)roundf((vy - g->origin[1]) / g->resolution);
-            zidx = (int)roundf((vz - g->origin[2]) / g->resolution);
-            cell = &(g->atom_ptr[xidx][yidx][zidx]);
-
-            /* init_coord_grid gives every cell room for one atom; the
-               capacity is doubled each time the count reaches a power of
-               two, so a crowded cell (overlapping or alternate atoms,
-               several models...) never drops atoms or overflows. */
-            if (cell->natoms > 0 && (cell->natoms & (cell->natoms - 1)) == 0)
+            if (strcmp(pdb->latoms[i].symbol, "H") != 0)
             {
-                cell->latoms = (s_atm **)my_realloc(cell->latoms, sizeof(s_atm *) * cell->natoms * 2);
+                vx = pdb->latoms[i].x;
+                vy = pdb->latoms[i].y;
+                vz = pdb->latoms[i].z;
+
+                xidx = (int)roundf((vx - g->origin[0]) / g->resolution); /*calculate the nearest grid point internal coordinates*/
+                yidx = (int)roundf((vy - g->origin[1]) / g->resolution);
+                zidx = (int)roundf((vz - g->origin[2]) / g->resolution);
+                cell = &(g->atom_ptr[xidx][yidx][zidx]);
+
+                if (pass == 1)
+                {
+                    if (!cell->latoms)
+                    {
+                        cell->latoms = next;
+                        next += cell->natoms;
+                        cell->natoms = 0;
+                    }
+                    cell->latoms[cell->natoms] = pdb->latoms_p[i];
+                }
+                cell->natoms += 1;
             }
-            cell->latoms[cell->natoms] = pdb->latoms_p[i];
-            cell->natoms += 1;
         }
     }
 }
 
-void init_coord_grid(s_pdb *pdb)
+/* Returns 1 if the grid was allocated, 0 if the structure was refused. */
+int init_coord_grid(s_pdb *pdb)
 {
-    s_pdb_grid *g = (s_pdb_grid *)my_malloc(sizeof(s_pdb_grid));
+    s_pdb_grid *g;
 
     float resolution = 5.0; // fixed for now
     s_min_max_coords *mm;
+    s_atom_ptr_list **rows, *cells;
+    double sx, sy, sz;
+
+    /* such a coordinate has no cell (mdpocket: the atoms of a snapshot) */
+    if (!pdb_coords_are_finite(pdb))
+        return 0;
 
     mm = float_get_min_max_from_pdb(pdb);
 
@@ -268,30 +295,44 @@ void init_coord_grid(s_pdb *pdb)
     float zmin = mm->minz;
 
     my_free(mm);
-    int cx, cy, cz;
+    int cx, cy;
 
     float span = 5.0;
 
+    /* The size is checked as double, before anything is allocated: the int
+       casts below overflow for a huge box. */
+    sx = xmax + 30. * span - xmin;
+    sy = ymax + 30. * span - ymin;
+    sz = zmax + 30. * span - zmin;
+    if (!((1 + sx / resolution) * (1 + sy / resolution) * (1 + sz / resolution) <= M_MAX_GRID_CELLS))
+    {
+        fprintf(stderr, "! The atoms of '%s' are in a box of %g x %g x %g A, too large for the atom grid that the energy grids need (more than %d million cells of %g A): an atom far away from the others is the usual cause.\n",
+                pdb->fname, xmax - xmin, ymax - ymin, zmax - zmin, M_MAX_GRID_CELLS / 1000000, resolution);
+        m_flag_error();
+        return 0;
+    }
+
+    g = (s_pdb_grid *)my_malloc(sizeof(s_pdb_grid));
     g->resolution = resolution;
 
     g->nx = 1 + (int)(xmax + 30. * span - xmin) / (g->resolution);
     g->ny = 1 + (int)(ymax + 30. * span - ymin) / (g->resolution);
     g->nz = 1 + (int)(zmax + 30. * span - zmin) / (g->resolution);
 
+    /* One block for the rows and one zeroed block for the cells: an empty
+       cell has no atoms and no list, see fill_coord_grid. */
     g->atom_ptr = (s_atom_ptr_list ***)my_malloc(sizeof(s_atom_ptr_list **) * g->nx);
+    rows = (s_atom_ptr_list **)my_malloc(sizeof(s_atom_ptr_list *) * g->nx * g->ny);
+    cells = (s_atom_ptr_list *)my_calloc((size_t)g->nx * g->ny * g->nz, sizeof(s_atom_ptr_list));
     for (cx = 0; cx < g->nx; cx++)
     {
-        g->atom_ptr[cx] = (s_atom_ptr_list **)my_malloc(sizeof(s_atom_ptr_list *) * g->ny);
+        g->atom_ptr[cx] = rows + (size_t)cx * g->ny;
         for (cy = 0; cy < g->ny; cy++)
         {
-            g->atom_ptr[cx][cy] = (s_atom_ptr_list *)my_malloc(sizeof(s_atom_ptr_list) * g->nz);
-            for (cz = 0; cz < g->nz; cz++)
-            {
-                g->atom_ptr[cx][cy][cz].natoms = 0;
-                g->atom_ptr[cx][cy][cz].latoms = (s_atm **)my_malloc(sizeof(s_atm *));
-            }
+            g->atom_ptr[cx][cy] = cells + ((size_t)cx * g->ny + cy) * g->nz;
         }
     }
+    g->latoms = (s_atm **)my_malloc(sizeof(s_atm *) * pdb->natoms);
 
     g->origin = (float *)my_malloc(sizeof(float) * 3);
 
@@ -300,6 +341,7 @@ void init_coord_grid(s_pdb *pdb)
     g->origin[2] = zmin - 15. * span;
 
     pdb->grid = g;
+    return 1;
 }
 
 void rpdb_extract_pdb_atom(char *pdb_line, char *type, int *atm_id, char *name,
@@ -1034,6 +1076,7 @@ s_pdb *rpdb_open(char *fpath, const char *ligan, const int keep_lig, int model_n
     pdb = (s_pdb *)my_malloc(sizeof(s_pdb));
     ;
     pdb->n_xlig_atoms = 0;
+    pdb->grid = NULL;
     pdb->xlig_x = NULL;
     pdb->xlig_y = NULL;
     pdb->xlig_z = NULL;
@@ -1775,6 +1818,18 @@ void free_pdb_atoms(s_pdb *pdb)
         {
             my_free(pdb->latoms_p);
             pdb->latoms_p = NULL;
+        }
+
+        if (pdb->grid)
+        {
+            /* the blocks of init_coord_grid: cells, rows, ... */
+            my_free(pdb->grid->atom_ptr[0][0]);
+            my_free(pdb->grid->atom_ptr[0]);
+            my_free(pdb->grid->atom_ptr);
+            my_free(pdb->grid->latoms);
+            my_free(pdb->grid->origin);
+            my_free(pdb->grid);
+            pdb->grid = NULL;
         }
 
         my_free(pdb);

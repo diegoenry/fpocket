@@ -597,7 +597,12 @@ void mdpocket_characterize(s_mdparams *par) {
 //                fprintf(stdout, "natoms : %d\n", topology_pdb->natoms);
                 fprintf(stdout, "\r");
                 if (k == 1) { //if it's the first snapshot that has been analyzed
-                    create_coord_grid(topology_pdb);
+                    /* only the energy grids read it */
+                    if (par->fpar->flag_do_grid_calculations && !create_coord_grid(topology_pdb)) {
+                        api->close_file_read(h_in);
+                        M_MDP_CHARACT_CLOSE
+                        return;
+                    }
                     wanted_atom_ids = get_wanted_atom_ids(topology_pdb, wantedpocket, &nwanted_atom_ids);
 //                    fprintf(stdout, "\nFound %d atoms to track for neighbourhood lists\n", nwanted_atom_ids);
 //                    fflush(stdout);
