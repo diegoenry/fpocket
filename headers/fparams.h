@@ -191,7 +191,7 @@ typedef struct s_fparams
 	char *xlig_resname;
 	int xlig_resnumber;
 	int xpocket_n; /**number of residues defining the pocket to consider*/
-	char *xpocket_chain_code;
+	char (*xpocket_chain_code)[M_MAX_CHAIN_NAME_LENGTH + 1]; /**chain name of each residue of the explicit pocket*/
 	char *xpocket_insertion_code;
 	int *xpocket_residue_number;
 	char distance_measure;
