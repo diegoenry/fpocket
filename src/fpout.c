@@ -258,7 +258,9 @@ static void json_string(FILE *f, const char *s)
 	Writes the content of the _info.txt file as JSON, next to it, so that
 	the pocket descriptors can be read without parsing the text layout.
 	Pockets are listed in the same order and with the same numbering as in
-	_info.txt; keys are the _info.txt labels in snake_case.
+	_info.txt; keys are the _info.txt labels in snake_case. "atom_ids" are
+	the numbers of the atoms written to pockets/pocket<n>_atm, in the same
+	order.
 
    ## PARAMETRES:
 	@ c_lst_pockets *pockets  : All pockets found and kept (may be NULL).
@@ -274,7 +276,8 @@ void write_out_fpocket_info_json(c_lst_pockets *pockets, char *output_file_name,
    FILE *f = fopen(output_file_name, "w");
    node_pocket *pcur = NULL;
    s_desc *pdesc = NULL;
-   int i = 0;
+   s_atm **atoms = NULL;
+   int i = 0, j, natoms;
 
    if (f == NULL)
    {
@@ -315,6 +318,12 @@ void write_out_fpocket_info_json(c_lst_pockets *pockets, char *output_file_name,
          /* names of these two values up to 4.2.4, kept for existing parsers */
          json_float(f, "center_of_mass_alpha_sphere_max_dist", pdesc->as_max_dst);
          json_float(f, "flexibility", pdesc->flex);
+         atoms = get_pocket_contacted_atms(pcur->pocket, &natoms);
+         fprintf(f, ",\n      \"atom_ids\": [");
+         for (j = 0; j < natoms; j++)
+            fprintf(f, "%s%d", j ? ", " : "", atoms[j]->id);
+         fprintf(f, "]");
+         my_free(atoms);
          fprintf(f, "\n    }");
       }
    }
