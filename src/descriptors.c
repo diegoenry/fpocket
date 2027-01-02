@@ -243,8 +243,10 @@ void set_descriptors(s_atm **atoms, int natoms, s_vvertice **tvert, int nvert,
             if(flag_do_expensive_calculations) {
 
             set_ASA(desc, pdb, tvert, nvert);
-            desc->volume = get_verts_volume_ptr(tvert, nvert, niter,-1.6) ;
-            desc->convex_hull_volume = get_convex_hull_volume(tvert,nvert);
+            if(flag_do_expensive_calculations != M_SURFACE_AREAS_ONLY) {
+                desc->volume = get_verts_volume_ptr(tvert, nvert, niter,-1.6) ;
+                desc->convex_hull_volume = get_convex_hull_volume(tvert,nvert);
+            }
         }
         /*set_ASA(desc,pdb, atoms, natoms, tvert, nvert);*/
         
