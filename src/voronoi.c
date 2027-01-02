@@ -1315,69 +1315,54 @@ float get_convex_hull_volume(s_vvertice **verts, int nvert)
 {
     int i;
     s_vvertice *vcur = NULL;
-    char tmpn1[250] = "";
-    char tmpn2[250] = "";
-    int nchar_max = 255;
-    char cline[nchar_max];
+    /* What qconvex reads and writes, in memory */
+    char *input = NULL, *output = NULL;
+    size_t input_size = 0, output_size = 0;
+    FILE *fin = NULL, *fout = NULL;
+    float volume = -1;
+
     if (nvert < 10)
         return (0.0);
 
-    const char *env = m_tmpdir();
-    FILE *ftmp = m_scratch_file(tmpn2, sizeof(tmpn2), "qhull_out_fpocket", "w");
-    FILE *fvoro = m_scratch_file(tmpn1, sizeof(tmpn1), "qhull_in_fpocket", "w+");
-    if (!ftmp || !fvoro)
+    /* Write the input for qconvex */
+    fin = open_memstream(&input, &input_size);
+    if (fin)
     {
-        fprintf(stderr, "! Cannot write scratch files in %s. Set TMPDIR to a writable directory.\n", env);
+        fprintf(fin, "3 rbox D3\n%d\n", nvert);
+
+        for (i = 0; i < nvert; i++)
+        {
+            vcur = verts[i];
+            fprintf(fin, "%.6f %.6f %.6f\n", vcur->x, vcur->y, vcur->z);
+        }
+        i = fclose(fin);
+        fin = i ? NULL : fmemopen(input, input_size, "r");
+    }
+    fout = open_memstream(&output, &output_size);
+    if (!fin || !fout)
+    {
+        fprintf(stderr, "! Not enough memory for the convex hull of a pocket.\n");
         m_flag_error();
-        if (ftmp) fclose(ftmp);
-        if (fvoro) fclose(fvoro);
-        if (tmpn1[0]) remove(tmpn1);
-        if (tmpn2[0]) remove(tmpn2);
+        if (fin) fclose(fin);
+        if (fout) fclose(fout);
+        free(input);
+        free(output);
         return (0.0);
     }
-    /* Write the header for qvoronoi */
 
-    fprintf(fvoro, "3 rbox D3\n%d\n", nvert);
-
-    for (i = 0; i < nvert; i++)
+    int int_status = run_qconvex(fin, fout);
+    fclose(fin);
+    if (!fclose(fout) && !int_status)
     {
-        vcur = verts[i];
-        fprintf(fvoro, "%.6f %.6f %.6f\n", vcur->x, vcur->y, vcur->z);
+        /* The second line has the number of facets, the area and the volume */
+        float area;
+        int tmpint;
+        char *line = strchr(output, '\n');
+        if (!line || sscanf(line + 1, "%d %f %f", &tmpint, &area, &volume) != 3)
+            volume = -1;
     }
-
-    fflush(fvoro);
-    rewind(fvoro);
-    // printf("tmpn1 %s %d\n",tmpn1,nvert);
-    int int_status = run_qconvex(fvoro, ftmp);
-    fclose(ftmp);
-    fclose(fvoro);
-    ftmp = fopen(tmpn2, "r");
-    char *status = NULL;
-
-    if (ftmp)
-    {
-        status = fgets(cline, nchar_max, ftmp); /* Skip fir=st line */
-        // printf("cline : %s\n",cline);
-        if (status)
-            status = fgets(cline, nchar_max, ftmp); /* Load 2nd line containing nbr of coors. */
-    }
-    if (!status || int_status)
-    {
-        if (ftmp)
-            fclose(ftmp);
-        remove(tmpn1);
-        remove(tmpn2);
-        return (-1);
-    }
-    // printf("cline : %s\n",cline);
-    float area, volume;
-    int tmpint;
-    fclose(ftmp);
-
-    sscanf(cline, "%d %f %f", &tmpint, &area, &volume);
-    // printf("cline : %d %f %f \n",tmpint,area,volume);
-    remove(tmpn1);
-    remove(tmpn2);
+    free(input);
+    free(output);
 
     return (volume);
 }
