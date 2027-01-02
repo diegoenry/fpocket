@@ -159,7 +159,7 @@ void set_descriptors(s_atm **atoms, int natoms, s_vvertice **tvert, int nvert,
 					 s_desc *desc,int niter,s_pdb *pdb, int flag_do_expensive_calculations)
 {
 	/* Setting atom-based descriptors */
-	set_atom_based_descriptors(atoms, natoms, desc, pdb->latoms, pdb->natoms) ;
+	set_atom_based_descriptors(atoms, natoms, desc, pdb) ;
             
 	/* Setting vertice-based descriptors */
 	if(! tvert) return ;
@@ -353,6 +353,25 @@ int countResidues(s_atm *atoms, int natoms, char *chain){
     return (n>0) ? n : nhet;
 }
 
+/* Number of residues of a chain of the structure. Counting reads every atom, and
+   many pockets touch the same chain: each chain is counted once per structure. */
+static int residues_in_chain(s_pdb *pdb, char *chain){
+    int i;
+    s_chain_size *sizes = pdb->chain_sizes;
+
+    for(i=0;i<pdb->n_chain_sizes;i++)
+        if(!strcmp(sizes[i].chain,chain)) return sizes[i].n_residues;
+
+    sizes = (s_chain_size *)my_malloc((i+1)*sizeof(s_chain_size));
+    if(i>0) memcpy(sizes,pdb->chain_sizes,i*sizeof(s_chain_size));
+    my_free(pdb->chain_sizes);
+    snprintf(sizes[i].chain,sizeof(sizes[i].chain),"%s",chain);
+    sizes[i].n_residues = countResidues(pdb->latoms,pdb->natoms,chain);
+    pdb->chain_sizes = sizes;
+    pdb->n_chain_sizes = i+1;
+    return sizes[i].n_residues;
+}
+
 
 
 /**
@@ -372,7 +391,7 @@ int countResidues(s_atm *atoms, int natoms, char *chain){
 	void
   
 */
-void set_atom_based_descriptors(s_atm **atoms, int natoms, s_desc *desc,s_atm *all_atoms, int all_natoms)
+void set_atom_based_descriptors(s_atm **atoms, int natoms, s_desc *desc,s_pdb *pdb)
 {
 
 	s_atm *curatom = NULL ;
@@ -394,7 +413,7 @@ void set_atom_based_descriptors(s_atm **atoms, int natoms, s_desc *desc,s_atm *a
             else if(element_in_kept_res(firstatom->res_name))       desc->characterChain1=2;
             strcpy(desc->nameChain1,firstatom->chain);
             strcpy(curChainName,firstatom->chain);
-            desc->numResChain1 = countResidues(all_atoms,all_natoms,firstatom->chain);
+            desc->numResChain1 = residues_in_chain(pdb,firstatom->chain);
 
             for(i = 0 ; i < natoms ; i++) {
                     curatom = atoms[i] ;
@@ -402,7 +421,7 @@ void set_atom_based_descriptors(s_atm **atoms, int natoms, s_desc *desc,s_atm *a
                         if(strcmp(curatom->chain,firstatom->chain)!=0 && desc->interChain < 1) {
                             desc->interChain = 1;
                             if(!desc->numResChain2){
-                                desc->numResChain2 = countResidues(all_atoms,all_natoms,curatom->chain);
+                                desc->numResChain2 = residues_in_chain(pdb,curatom->chain);
                                 strcpy(curChainName,curatom->chain);
                             }
                         }
@@ -443,7 +462,7 @@ void set_atom_based_descriptors(s_atm **atoms, int natoms, s_desc *desc,s_atm *a
                     if(curatom->electroneg > 2.7)  nb_polar_atm += 1 ;
             }
 
-            if(!desc->numResChain2) desc->numResChain2 = countResidues(all_atoms,all_natoms,curatom->chain);
+            if(!desc->numResChain2) desc->numResChain2 = residues_in_chain(pdb,curatom->chain);
             snprintf(desc->nameChain2, sizeof(desc->nameChain2), "%s", curChainName);
 
             /*fprintf(stdout,":%s:",desc->ligTag);*/

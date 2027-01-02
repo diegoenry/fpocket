@@ -234,7 +234,8 @@ s_pdb *open_mmcif(char *fpath, const char *ligan, const int keep_lig, int model_
     s_altloc_filter altloc_filter = {0};
     int first_loc = 0;       /*is the current atom the first alternate location of this atom*/
     pdb = (s_pdb *)my_malloc(sizeof(s_pdb));
-    ;
+    pdb->chain_sizes = NULL;
+    pdb->n_chain_sizes = 0;
     pdb->n_xlig_atoms = 0;
     pdb->grid = NULL;
     pdb->xlig_x = NULL;
