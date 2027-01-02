@@ -1,5 +1,6 @@
 
 #include "../headers/memhandler.h"
+#include <stdint.h>
 /*
  * Copyright <2012> <Vincent Le Guilloux,Peter Schmidtke, Pierre Tuffery>
  * Copyright <2013-2018> <Peter Schmidtke, Vincent Le Guilloux>
@@ -21,18 +22,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ##
 ##	This file implements a memory handler. Whenever you call 
 ##	my_bloc_malloc function, the allocated pointer will be 
-##	stored in a simple chained list. Then, if a malloc fails, 
+##	stored in a hash table. Then, if a malloc fails, 
 ##	or if you call the my_exit function, all allocated variable 
 ##	will be freed if not NULL of course. Therefore, a bloc 
 ##	allocated by my_... functions MUST be freed by the my_free, 
 ##	or a double free error should appears.
-##
-##	WARNING
-##
-##	This is an easy way to handle memory. However, if many bloc 
-##	are allocated and removed during the programm, it might be 
-##	solwed down as for each free, as we have to look for the bloc 
-##	to free in the list, and remove it.
 ##
 ##	REMEMBER: if you use my_malloc, you MUST use my_free. If you 
 ##	free a bloc allocated by my_(..), and if you call free_all at 
@@ -59,22 +53,18 @@ typedef struct ptr_node
 
 } ptr_node ;
 
-/**< Simple chained structures to store allocated pointers */
-typedef struct
-{
-	ptr_node *first ;   /**< first pointer of the chained list*/
-	ptr_node *last ; /**< last pointer in the chained list*/
-
-	size_t n_ptr ; /**< size of the chained list*/
-
-} ptr_lst ;
-
-
-static ptr_lst *ST_lst_alloc = NULL ;/* A list containing all the allocated pointers. */
+/* All the allocated pointers, in a hash table: a pointer is in the chained list
+   starting at ST_buckets[bucket_of(pointer)]. The table grows with the number
+   of pointers, so that these lists stay short. */
+static ptr_node **ST_buckets = NULL ;
+static size_t ST_n_buckets = 0 ;	/* a power of 2, or 0 before the first allocation */
+static size_t ST_n_ptr = 0 ;
 #ifdef M_MEM_DEBUG
 static FILE *ST_fdebug = NULL ;
 #endif
 
+static size_t bucket_of(void *bloc, size_t n_buckets) ;
+static void grow_buckets(void) ;
 static ptr_node* ptr_node_alloc(void *ptr) ;
 static void add_bloc(void *bloc) ; 
 static void remove_bloc(void *bloc) ;
@@ -252,7 +242,7 @@ void my_free(void *bloc)
 	static add_bloc
   
    ## SPECIFICATION: 
-	Add an allocated pointer (bloc) to the list ST_lst_alloc. 
+	Add an allocated pointer (bloc) to the list ST_buckets. 
 
 	This function is supposed to be called by my_malloc, my_calloc or my_realloc 
 	functions only.
@@ -266,39 +256,52 @@ void my_free(void *bloc)
 static void add_bloc(void *bloc) 
 {	
 	#ifdef M_MEM_DEBUG
+		if(!ST_fdebug) ST_fdebug = fopen("memory_debug.tmp", "w") ;
 		if(ST_fdebug) fprintf(ST_fdebug, "> Adding bloc %p\n", bloc) ;
 	#endif
 
-	/* First check if the list exists, if not create it. */
-	if(!ST_lst_alloc) {
-
-		ST_lst_alloc = (ptr_lst*) malloc(sizeof(ptr_lst)) ;
-		if(!ST_lst_alloc) {
-			fprintf(stderr, "! malloc failed in add_bloc while creating the list. Programm will exit.\n") ;
-			my_exit() ;
-		}
-		#ifdef M_MEM_DEBUG
-			ST_fdebug = fopen("memory_debug.tmp", "w") ;
-		#endif
-
-		ST_lst_alloc->first = NULL ;
-		ST_lst_alloc->last = NULL ;
-		ST_lst_alloc->n_ptr = 0 ;
-	}
-
-	/* Now add the bloc to the chained list */
+	if(ST_n_ptr >= ST_n_buckets) grow_buckets() ;
 
 	ptr_node *newn = ptr_node_alloc(bloc) ;
-	if(ST_lst_alloc->first) {
-		newn->next = ST_lst_alloc->first ;
-		ST_lst_alloc->first = newn ;
-	}
-	else {
-		ST_lst_alloc->first = newn ;
-		ST_lst_alloc->last = newn ;
+	size_t b = bucket_of(bloc, ST_n_buckets) ;
+	newn->next = ST_buckets[b] ;
+	ST_buckets[b] = newn ;
+	ST_n_ptr += 1 ;
+}
+
+/* The list a pointer belongs to. Addresses are multiples of 16: multiplying by
+   a large odd number spreads them over all the lists. */
+static size_t bucket_of(void *bloc, size_t n_buckets)
+{
+	return (size_t) (((uint64_t) (uintptr_t) bloc * 0x9E3779B97F4A7C15ULL) >> 32) & (n_buckets - 1) ;
+}
+
+/* Double the number of lists, and move every pointer to its new one. */
+static void grow_buckets(void)
+{
+	size_t i, n = ST_n_buckets ? 2 * ST_n_buckets : 1024 ;
+	ptr_node **buckets = (ptr_node **) calloc(n, sizeof(ptr_node *)) ;
+
+	if(!buckets) {
+		if(ST_buckets) return ; /* the lists just get longer */
+		fprintf(stderr, "! malloc failed in add_bloc while creating the list. Programm will exit.\n") ;
+		my_exit() ;
 	}
 
-	ST_lst_alloc->n_ptr += 1 ;
+	for(i = 0 ; i < ST_n_buckets ; i++) {
+		ptr_node *cur = ST_buckets[i] ;
+		while(cur) {
+			ptr_node *next = cur->next ;
+			size_t b = bucket_of(cur->ptr, n) ;
+			cur->next = buckets[b] ;
+			buckets[b] = cur ;
+			cur = next ;
+		}
+	}
+
+	free(ST_buckets) ;
+	ST_buckets = buckets ;
+	ST_n_buckets = n ;
 }
 
 /**
@@ -306,7 +309,7 @@ static void add_bloc(void *bloc)
 	static remove_bloc
   
    ## SPECIFICATION: 
-	Remove the given pointer (node) from the list ST_lst_alloc. Donc free the
+	Remove the given pointer (node) from the list ST_buckets. Donc free the
 	memory.
 
 	This function is supposed to be called by my_free function and not another.
@@ -319,72 +322,33 @@ static void add_bloc(void *bloc)
 */
 static void remove_bloc(void *bloc)
 {
-#ifdef M_MEM_DEBUG
-	size_t i = 0 ;
-#endif
-	/* First check if the list exists, if not create it. */
-	if(ST_lst_alloc) {
+	if(ST_buckets) {
+		ptr_node **link = &ST_buckets[bucket_of(bloc, ST_n_buckets)] ;
 
-		ptr_node *cur = ST_lst_alloc->first,
-				 *prev = cur ;
-	#ifdef M_MEM_DEBUG
-		if(!cur && ST_fdebug) fprintf(ST_fdebug, "> No element in the list, so cannot remove <%p>...\n", bloc) ;
-		size_t prev_s = ST_lst_alloc->n_ptr ;
-	#endif
-		while(cur) {
-			if(cur->ptr == bloc) {
-			/* Remove bloc */
-				#ifdef M_MEM_DEBUG
-					if(ST_fdebug) fprintf(ST_fdebug, "> Removing <%p>...\n", cur->ptr) ;
-				#endif
-				if(cur == ST_lst_alloc->first) {
-					ST_lst_alloc->first = cur->next ;
-				}
-				else if(cur == ST_lst_alloc->last) {
-					ST_lst_alloc->last = prev ;
-					prev->next = NULL ;
-				}
-				else {
-					prev->next = cur->next ;
-				}
+		while(*link && (*link)->ptr != bloc) link = &(*link)->next ;
 
-				cur->next = NULL ;
-				free(cur) ;
-				ST_lst_alloc->n_ptr -= 1 ;
-
-				break ;
-			}
-		#ifdef M_MEM_DEBUG
-			i++ ;
-		#endif
-
-			prev = cur ;
-			cur = cur->next ;
+		if(*link) {
+			ptr_node *found = *link ;
+			*link = found->next ;
+			free(found) ;
+			ST_n_ptr -= 1 ;
+			return ;
 		}
-	#ifdef M_MEM_DEBUG
-		if(i == prev_s && ST_fdebug) fprintf(ST_fdebug, "Memhandler: <%p> not found!\n", bloc) ;
-	#endif
 	}
 
 	#ifdef M_MEM_DEBUG
-	else {
-		if(ST_fdebug) fprintf(ST_fdebug, "! No bloc allocated -> cannot remove given argument from an empty list.\n") ;
-	}	
+	if(ST_fdebug) fprintf(ST_fdebug, "Memhandler: <%p> not found!\n", bloc) ;
 	#endif
-        
 }
 
 
 int get_number_of_objects_in_memory(void){
-    if(ST_lst_alloc) {
-        return(ST_lst_alloc->n_ptr);
-    }
-    return(0);
+    return((int)ST_n_ptr);
 }
 
 void print_number_of_objects_in_memory(void){
-    if(ST_lst_alloc) {
-        printf("Having %d objects in memory\n",(int)ST_lst_alloc->n_ptr);
+    if(ST_buckets) {
+        printf("Having %d objects in memory\n",(int)ST_n_ptr);
     }
 }
 
@@ -393,8 +357,7 @@ void print_number_of_objects_in_memory(void){
 	free_all 
   
    ## SPECIFICATION: 
-	Free all pointers allocated and present in the list ST_lst_alloc. If a
-	NULL pointer is found, ignore it.
+	Free all pointers allocated and present in the list ST_buckets.
   
    ## PARAMETRES:	void
   
@@ -403,40 +366,25 @@ void print_number_of_objects_in_memory(void){
 */
 void free_all(void) 
 {
-	if(ST_lst_alloc) {
+	size_t i ;
 
-		ptr_node *cur = ST_lst_alloc->first,
-				 *tmp = cur ;
+	for(i = 0 ; i < ST_n_buckets ; i++) {
+		ptr_node *cur = ST_buckets[i] ;
 		while(cur) {
-			if(cur->ptr) {
- 			#ifdef M_MEM_DEBUG
- 				if(ST_fdebug) fprintf(ST_fdebug, "> Freeing <%p>.\n", cur->ptr) ;
- 			#endif
-				free(cur->ptr) ;
-				cur->ptr = NULL ;
-			}
-		#ifdef M_MEM_DEBUG
-			else {
-				if(ST_fdebug) fprintf(ST_fdebug, "! A NULL bloc has been found in free_all!! Ignoring this bloc...\n") ;
-			}
-		#endif
-
-			tmp = cur->next ;
-			cur->next = NULL ;
+			ptr_node *next = cur->next ;
+ 		#ifdef M_MEM_DEBUG
+			if(ST_fdebug) fprintf(ST_fdebug, "> Freeing <%p>.\n", cur->ptr) ;
+ 		#endif
+			free(cur->ptr) ;
 			free(cur) ;
-
-			cur = tmp ;
+			cur = next ;
 		}
-		
-		free(ST_lst_alloc) ;
-		ST_lst_alloc = NULL ;
+	}
 
-	}
-#ifdef M_MEM_DEBUG
-	else {
-		if(ST_fdebug) fprintf(ST_fdebug, "! No bloc allocated -> cannot free memory...\n") ;
-	}
-#endif
+	free(ST_buckets) ;
+	ST_buckets = NULL ;
+	ST_n_buckets = 0 ;
+	ST_n_ptr = 0 ;
 }
  
 /**
@@ -469,7 +417,7 @@ void my_exit(void)
 	print_ptr_lst 
   
    ## SPECIFICATION: 
-	Print allocated pointers stored in ST_lst_alloc for debugging purpose.
+	Print allocated pointers stored in ST_buckets for debugging purpose.
   
    ## PARAMETRES:	void
   
@@ -478,25 +426,16 @@ void my_exit(void)
 */
 void print_ptr_lst(void) 
 {
-	if(ST_lst_alloc && ST_lst_alloc->n_ptr > 0) {
-		int i = 0 ;
-		ptr_node *cur = ST_lst_alloc->first ;
-		fprintf(stdout, "\t==============\n\tLst of %d allocated ptr: \n", (int) ST_lst_alloc->n_ptr) ;
-		fprintf(stdout, "\tFirst: <%p> - Last: <%p>\n", ST_lst_alloc->first->ptr, ST_lst_alloc->last->ptr) ;
-		
-		while(cur) {
-			if(cur->ptr) {
-				fprintf(stdout, "\t<%p> <%d>\n", cur->ptr, (int)sizeof(cur->ptr)) ;
-			}
-			else {
-				fprintf(stdout, "\t! A NULL bloc has been found in position %d.\n", i) ;
-			}
+	if(ST_n_ptr > 0) {
+		size_t i ;
+		ptr_node *cur ;
+		fprintf(stdout, "\t==============\n\tLst of %d allocated ptr: \n", (int) ST_n_ptr) ;
 
-			cur = cur->next ;
-		}
+		for(i = 0 ; i < ST_n_buckets ; i++)
+			for(cur = ST_buckets[i] ; cur ; cur = cur->next)
+				fprintf(stdout, "\t<%p>\n", cur->ptr) ;
 	}
 	else {
 		fprintf(stdout, "\t! No bloc allocated yet...\n") ;
 	}
 }
-
