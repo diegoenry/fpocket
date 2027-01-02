@@ -85,9 +85,24 @@ int *get_surrounding_atoms_idx(s_vvertice **tvert,int nvert,s_pdb *pdb, int *n_s
     s_atm *a=NULL;
     int *sa=NULL;
     int i,z,flag=0;
+    float r,xmin=0,xmax=0,ymin=0,ymax=0,zmin=0,zmax=0;
     *n_sa=0;
+
+    /* The box that holds all the spheres: most atoms are out of it, and need no
+       distance. It is 0.1 A too large, more than the rounding of these sums. */
+    for(z=0;z<nvert;z++){
+        r=tvert[z]->ray+M_PADDING+0.1;
+        if(z==0 || tvert[z]->x-r<xmin) xmin=tvert[z]->x-r;
+        if(z==0 || tvert[z]->x+r>xmax) xmax=tvert[z]->x+r;
+        if(z==0 || tvert[z]->y-r<ymin) ymin=tvert[z]->y-r;
+        if(z==0 || tvert[z]->y+r>ymax) ymax=tvert[z]->y+r;
+        if(z==0 || tvert[z]->z-r<zmin) zmin=tvert[z]->z-r;
+        if(z==0 || tvert[z]->z+r>zmax) zmax=tvert[z]->z+r;
+    }
+
     for(i=0;i<pdb->natoms;i++){
         a=pdb->latoms_p[i];
+        if(a->x<xmin || a->x>xmax || a->y<ymin || a->y>ymax || a->z<zmin || a->z>zmax) continue;
         //consider only heavy atoms for vdw incr.
         if(strncmp(a->symbol,"H",1)){
             flag=0;
