@@ -504,6 +504,7 @@ As you can see, fpocket provides a lot of files and another subdirectory. Howeve
             Hydrophobicity score:   23.889
             ...
 
+* `3LKF_info.json`: the same descriptors as JSON, to be read by programs, with the atoms of each pocket: `atom_ids` lists the numbers of the atoms written to `pockets/pocket<n>_atm.pdb` (or `.cif`), in the same order. For a PDB file these are its atom serial numbers; for an mmCIF file, the positions of the atoms in the file, from 1.
 * `3LKF.pml`: this is a PyMOL script for visualization of binding pockets using PyMOL
 * `3LKF.tcl`: this a tcl script for visualization of binding pockets using VMD
 * `3LKF_PYMOL.sh`: this is the executable script to launch fast visualization using PYMOL
