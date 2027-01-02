@@ -66,6 +66,14 @@ typedef struct s_pdb_grid{
 } s_pdb_grid;
 
 
+/** Number of residues of a chain, see residues_in_chain() */
+typedef struct s_chain_size
+{
+    char chain[16];         /**< chain name, as in s_atm */
+    int n_residues;
+} s_chain_size;
+
+
 typedef struct s_pdb
 {
     FILE *fpdb ;    /**< file handle of the pdb file*/
@@ -94,6 +102,9 @@ typedef struct s_pdb
     float max_bfactor;  /**<overall maximum B factor*/
     int model_flag; /**<flag set to 1 if a particular model / conformation was read*/
     int model_number; /**<number of the model read in*/
+
+    s_chain_size *chain_sizes; /**<the chains whose residues were counted*/
+    int n_chain_sizes;         /**<number of these chains*/
 
 } s_pdb ;
 
