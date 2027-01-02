@@ -614,7 +614,13 @@ void set_pockets_descriptors(c_lst_pockets *pockets,s_pdb *pdb,s_fparams *params
 
 			/* Calculate descriptors*/
 
-			set_descriptors(pocket_atoms, natms, tab_vert,pcur->v_lst->n_vertices, pcur->pdesc,niter,pdb_w_lig,params->flag_do_asa_and_volume_calculations) ;
+			/* dropSmallNpolarPockets will drop this pocket for its size (about
+			 * nine in ten): nobody will see its volumes. Its surface areas are
+			 * needed, set_ASA also writes them in the atoms. */
+			int flag = params->flag_do_asa_and_volume_calculations ;
+			if(flag && pcur->v_lst->n_vertices < (size_t) params->min_pock_nb_asph) flag = M_SURFACE_AREAS_ONLY ;
+
+			set_descriptors(pocket_atoms, natms, tab_vert,pcur->v_lst->n_vertices, pcur->pdesc,niter,pdb_w_lig,flag) ;
                         
 			my_free(pocket_atoms) ;
 

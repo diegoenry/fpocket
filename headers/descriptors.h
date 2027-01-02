@@ -97,6 +97,10 @@ s_desc* allocate_s_desc(void) ;
 void reset_desc(s_desc *desc) ;
 
 
+/* Values of flag_do_expensive_calculations: surface areas and volumes (1), none
+   of them (0), or the surface areas only */
+#define M_SURFACE_AREAS_ONLY 2
+
 void set_descriptors(s_atm **tatoms, int natoms, s_vvertice **tvert, int nvert, s_desc *desc, int niter,s_pdb *pdb,int flag_do_expensive_calculations) ;
 
 int get_vert_apolar_density(s_vvertice **tvert, int nvert, s_vvertice *vert) ;
